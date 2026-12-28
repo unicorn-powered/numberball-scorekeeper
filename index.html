@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v0.9.11</title>
+<title>Number Ball — Live Scorekeeper v0.9.14</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -422,7 +422,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .reverseOrderBtn:hover{background:#21392e}
 @media(max-width:380px){.playerOrderActions{gap:7px}.playerOrderActions .small{font-size:10px}.orderTrigger{padding:7px 10px}}
 
-/* V0.9.13 — Per-game stat breakdown. Each round can expand independently. */
+/* V0.9.14 — Per-game stat breakdown. Each round can expand independently. */
 .roundStatsHeader{display:flex;justify-content:space-between;align-items:start;gap:10px;margin:24px 0 10px}
 .roundStatsHeader h3{font-size:15px;color:#f1f6ff;margin:0 0 4px}
 .roundStatsHeader .muted{font-size:11px}
@@ -471,7 +471,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 @media(min-width:720px){.roundPlayerList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.roundBody{padding:9px}.roundSummary{padding:12px 10px}.roundEventCount{font-size:9px}.roundPlayer{padding:10px}.roundPlayerFoot{gap:5px 10px}.roundMeta{font-size:10px}}
 
-/* V0.9.13 — Shared player roster (no changes to scoring layout). */
+/* V0.9.14 — Shared player roster (no changes to scoring layout). */
 .sharedRosterSection{margin:4px 0 26px}.sharedRosterSection .listHeading{margin-bottom:11px}
 .rosterIntro,.rosterActive{border:1px solid #283c44;border-radius:17px;background:#0b1118;padding:16px}
 .rosterIntro p{font-size:13px;color:#aab9c9;line-height:1.55;margin:0 0 14px}
@@ -502,7 +502,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 @media(max-width:370px){.rosterCtas{grid-template-columns:1fr}.rosterIntro,.rosterActive{padding:12px}.rosterProfile{padding:8px 6px;gap:6px}.rosterPlayerName{font-size:11px}.rosterAvatar{width:25px;height:25px}.rosterMetrics{gap:5px}.rosterMetric strong{font-size:19px}}
 
 
-/* V0.9.13 — Simple player directory & profile analytics */
+/* V0.9.14 — Simple player directory & profile analytics */
 .playerDirectoryHint{font-size:12px;color:#aebed0;line-height:1.4;margin:0;max-width:62%}
 .rosterProfile .rosterShort{flex:0 0 auto;font-size:10px;letter-spacing:.075em;color:#bfffb0;background:#173024;padding:5px 6px;border-radius:6px}
 .profileSubhead{display:flex;align-items:center;gap:10px;justify-content:space-between}
@@ -516,11 +516,18 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .profileGraph{width:100%;min-height:150px}.profileGraph svg{display:block;width:100%;height:auto;max-height:205px;overflow:visible}
 .profileGraphEmpty{font-size:12px;color:#96aabb;display:grid;place-items:center;min-height:135px;text-align:center}
 @media(max-width:370px){.playerDirectoryHint{font-size:11px;max-width:53%}.profilePeriodBtn{font-size:10px}.rosterShort{font-size:9px!important}.profileChartCard{padding:9px}}
+
+/* V0.9.14: private admin dashboard entry */
+.adminHomeLink{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:20px 0 19px;padding:13px 14px;background:#0d141b;border:1px solid #283a45;border-radius:13px}
+.adminHomeLink strong{font-size:12px;color:#d3e5ef}.adminHomeLink .muted{margin:3px 0 0;font-size:11px}
+.adminAccess{flex-shrink:0;color:#a1f94b;text-decoration:none;border-radius:9px;background:#18291d;border:1px solid #335b40;padding:10px 13px;font-weight:850;font-size:12px}
+.adminAccess:focus-visible{outline:2px solid #a1f94b;outline-offset:2px}
+@media(max-width:370px){.adminHomeLink{padding:10px;gap:6px}.adminHomeLink strong{font-size:11px}.adminHomeLink .muted{font-size:10px}.adminAccess{padding:9px 10px}}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.13</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.14</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -529,6 +536,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
  <div class="rosterActive" id="rosterActive"><div class="rosterTop"><p class="playerDirectoryHint">Create a player once. Track every linked game thereafter.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Share your player list with another phone">↗ Share players</button></div><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
  <div id="rosterEmpty" hidden></div>
 </section>
+  <div class="adminHomeLink"><div><strong>Manage all sessions</strong><p class="muted">Private admin dashboard · All rooms, not just those saved here</p></div><a href="./admin.html" class="adminAccess" aria-label="Open private admin dashboard">♜ Admin →</a></div>
   <div class="listHeading"><h2>Recent sessions</h2><span class="small" id="sessionListStatus" role="status"></span></div>
   <div class="searchWrap"><input id="sessionSearch" type="search" aria-label="Search sessions" placeholder="Search player name or room code" autocomplete="off"></div>
   <div class="sessionsList" id="sessionsList"></div>
@@ -536,7 +544,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 </section>
 <div class="wrap" id="appShell" hidden>
 <div class="scoreTopbar"><button type="button" class="backHome" id="leaveBtn">← Sessions</button><div class="scoreTopActions"><button type="button" class="headbtn statsButton" id="statsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ Stats</button><button type="button" class="headbtn iconSettings" id="settingsBtn" aria-label="Session settings">⚙ Settings</button><button type="button" class="headbtn highlight" id="settlementBtn">▤ Settlement</button></div></div>
-<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.13</div><h1>NUMBER BALL</h1></div></div></header>
+<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.14</div><h1>NUMBER BALL</h1></div></div></header>
 <div class="roomLine"><div class="roomInfo"><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div><button class="shareIcon" id="shareBtn" type="button" title="Share room link" aria-label="Share room link">↗ Share</button></div>
 <div class="miniStats"><div class="miniStat"><span>Game</span><strong id="gameNo">01</strong></div><div class="miniStat"><span>Foul pool</span><strong class="poolText" id="poolStat">0</strong></div></div>
 <div class="rateStrip" aria-label="Current payout rates"><span>Game <strong id="scoreGameRate">$2</strong></span><span>Bonus <strong id="scoreBonusRate">$1</strong></span><span>Foul <strong id="scoreFoulRate">$1</strong></span></div>
@@ -626,6 +634,6 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=0.9.13" defer></script>
+<script src="./app.js?v=0.9.14" defer></script>
 </body>
 </html>
