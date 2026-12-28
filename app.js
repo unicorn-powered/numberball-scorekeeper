@@ -41,7 +41,7 @@ function populateNewNames(){
  $('newNameFields').innerHTML=Array.from({length:count},(_,i)=>{
   const old=prior[i]||{};
   const profile=profiles.find(p=>p.id===old.profileId);
-  const chooser=profiles.length?`<label class="field" for="newProfile_${i}">Saved profile (optional)</label><select id="newProfile_${i}" data-profile-pick="${i}"><option value="">Guest / enter name</option>${profiles.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===old.profileId?'selected':''}>${escapeHtml(p.nickname?p.nickname+' ('+p.name+')':p.name)}</option>`).join('')}</select>`:'';
+  const chooser=profiles.length?`<label class="field" for="newProfile_${i}">Saved profile (optional)</label><select id="newProfile_${i}" data-profile-pick="${i}"><option value="">Guest / enter name</option>${profiles.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===old.profileId?'selected':''}>${escapeHtml(p.nickname&&p.nickname.toLocaleLowerCase()!==p.name.toLocaleLowerCase()?p.name+' ('+p.nickname+')':p.name)}</option>`).join('')}</select>`:'';
   return `<div data-new-player-slot><label class="field" for="newName_${i}">Player ${i+1} name</label>${chooser}<input id="newName_${i}" name="newName_${i}" maxlength="28" autocomplete="off" placeholder="Enter player name" value="${escapeHtml(profile?(profile.nickname||profile.name):old.name||'')}" ${profile?'readonly':''} required></div>`;
  }).join('');
  $('newNameFields').querySelectorAll('[data-profile-pick]').forEach(select=>select.onchange=()=>{
@@ -147,7 +147,7 @@ const ROSTER_STORE_KEY='sg_numberball_v0912_shared_roster';
 const rosterState={code:null,name:'Players',profiles:[],sessions:{},unsubscribe:null,loading:false,expanded:false};
 const validProfileId=id=>typeof id==='string'&&/^prof-[a-z0-9-]{10,80}$/.test(id);
 function stableShortCode(id){let h=2166136261;for(const ch of String(id))h=Math.imul(h^ch.charCodeAt(0),16777619);let n=(h>>>0)%17576;return String.fromCharCode(65+Math.floor(n/676)%26,65+Math.floor(n/26)%26,65+n%26);}
-function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,nickname:String(p.nickname||'').slice(0,28),createdAt:Number(p.createdAt)||0,note:String(p.note||'').slice(0,100),shortCode:/^[A-Z]{3}$/.test(p.shortCode||'')?p.shortCode:null})).sort((a,b)=>(a.nickname||a.name).localeCompare(b.nickname||b.name));}
+function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,nickname:String(p.nickname||'').slice(0,28),createdAt:Number(p.createdAt)||0,note:String(p.note||'').slice(0,100),shortCode:/^[A-Z]{3}$/.test(p.shortCode||'')?p.shortCode:null})).sort((a,b)=>a.name.localeCompare(b.name));}
 // Stable public tags are friendly labels, never credentials.
 function shortTags(){const used=new Set(), tags={};for(const p of [...rosterState.profiles].sort((a,b)=>a.id.localeCompare(b.id))){let n=stableShortCode(p.id);if(p.shortCode&&!used.has(p.shortCode))n=p.shortCode;let k=0;while(used.has(n)&&k<17576){const h=(n.charCodeAt(0)-65)*676+(n.charCodeAt(1)-65)*26+n.charCodeAt(2)-65+1;const v=h%17576;n=String.fromCharCode(65+Math.floor(v/676)%26,65+Math.floor(v/26)%26,65+v%26);k++;}used.add(n);tags[p.id]=n;}return tags;}
 function renderRoster(){
@@ -159,7 +159,7 @@ function renderRoster(){
  $('rosterToggleBtn').innerHTML=rosterState.expanded?'Hide players <span aria-hidden="true">⌄</span>':'Browse players <span aria-hidden="true">⌄</span>';
  $('rosterToggleBtn').closest('.sharedRosterSection').classList.toggle('is-open',rosterState.expanded);
  $('rosterEmpty').hidden=true;$('rosterShareBtn').disabled=rosterState.loading;
- $('rosterPlayers').innerHTML=visible.length?visible.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml((p.nickname||p.name).charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.nickname||p.name)}${p.nickname?`<small class="registeredName">${escapeHtml(p.name)}</small>`:''}</span><span class="rosterShort">${tags[p.id]}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No shared profiles yet. Tap <b>Add player</b> to begin. If you had older players, import them once via Admin.</p>';
+ $('rosterPlayers').innerHTML=visible.length?visible.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml(p.name.charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.name)}${p.nickname&&p.nickname.toLocaleLowerCase()!==p.name.toLocaleLowerCase()?`<small class="registeredName">${escapeHtml(p.nickname)}</small>`:''}</span><span class="rosterShort">${tags[p.id]}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No shared profiles yet. Tap <b>Add player</b> to begin. If you had older players, import them once via Admin.</p>';
  if($('createSessionDialog').open)populateNewNames();
 }
 function closeActiveRoster(){if(rosterState.unsubscribe){rosterState.unsubscribe();rosterState.unsubscribe=null;}rosterState.code=null;rosterState.profiles=[];rosterState.sessions={};renderRoster();}
@@ -202,7 +202,7 @@ function setupRoster(){
   const nickname=$('profileEditNickname').value.trim(),note=$('profileEditNote').value.trim();
   if(nickname.length>28){$('profileEditError').textContent='Nickname must be 28 characters or fewer.';$('profileEditError').hidden=false;return;}
   const b=$('profileEditSubmit');b.disabled=true;$('profileEditError').hidden=true;
-  try{const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db,`players/${p.id}`),{nickname,note});$('profileEditDialog').close();$('profileDetailName').textContent=nickname||p.name;$('profileNote').textContent=note;$('profileNote').hidden=!note;notify('Nickname updated');}
+  try{const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db,`players/${p.id}`),{nickname,note});$('profileEditDialog').close();$('profileDetailName').textContent=p.name;$('profileDetailHint').textContent=(nickname&&nickname.toLocaleLowerCase()!==p.name.toLocaleLowerCase()?'Nickname: '+nickname+' · ':'')+'Results from linked sessions';$('profileNote').textContent=note;$('profileNote').hidden=!note;notify('Nickname updated');}
   catch(err){$('profileEditError').textContent=firebaseError(err);$('profileEditError').hidden=false;}finally{b.disabled=false;}
  };
  document.querySelectorAll('[data-profile-period]').forEach(b=>b.onclick=()=>{
@@ -271,9 +271,9 @@ function renderPlayerAnalytics(){
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
  profileDetailId=profileId;profilePeriod='all';
- $('profileDetailName').textContent=p.nickname||p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
+ $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
  $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
- $('profileDetailHint').textContent='Registered name: '+p.name+' · Results from linked sessions';
+ $('profileDetailHint').textContent=(p.nickname&&p.nickname.toLocaleLowerCase()!==p.name.toLocaleLowerCase()?'Nickname: '+p.nickname+' · ':'')+'Results from linked sessions';
  $('profileLifetime').innerHTML='<div class="rosterLoading">Loading session history…</div>';
  $('profileWinGraph').innerHTML='';$('profileNetGraph').innerHTML='';$('profileSessionHistory').innerHTML='';
  if(!$('profileDialog').open)$('profileDialog').showModal();
@@ -291,7 +291,7 @@ async function openPlayerProfile(profileId){
  }}catch(e){errors++;}
  if(token!==profileReadToken||code!==rosterState.code)return;
  profileRoomCache=rooms;
- $('profileDetailHint').textContent='Registered name: '+p.name+' · '+(errors?`${errors} session(s) unavailable. Try Refresh.`:`${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' · latest 100':''}`);
+ $('profileDetailHint').textContent=(p.nickname&&p.nickname.toLocaleLowerCase()!==p.name.toLocaleLowerCase()?'Nickname: '+p.nickname+' · ':'')+(errors?`${errors} session(s) unavailable. Try Refresh.`:`${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' · latest 100':''}`);
  renderPlayerAnalytics();
 }
 
@@ -535,7 +535,7 @@ function scoreboardPlayerLabel(player){
  const profile=player?.profileId?rosterState.profiles.find(p=>p.id===player.profileId):null;
  if(!profile)return {primary:player?.name||'Unknown',secondary:''};
  const registered=String(profile.name||player.name||'').trim(),nickname=String(profile.nickname||'').trim();
- return {primary:nickname||registered||player.name,secondary:nickname&&nickname.toLocaleLowerCase()!==registered.toLocaleLowerCase()?registered:''};
+ return {primary:registered||player.name,secondary:nickname&&nickname.toLocaleLowerCase()!==registered.toLocaleLowerCase()?nickname:''};
 } 
 const gameNo=()=>1+state.events.filter(e=>e.kind==='game').length;
 const validInt=(n,min=0,max=10000)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
