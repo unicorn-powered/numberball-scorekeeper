@@ -36,8 +36,21 @@ function startRoom(mode,code,initialState){
 }
 function populateNewNames(){
  const count=Number($('newPlayerCount').value);
- const prior=Array.from($('newNameFields').querySelectorAll('input')).map(n=>n.value);
- $('newNameFields').innerHTML=Array.from({length:count},(_,i)=>`<div><label class="field" for="newName_${i}">Player ${i+1} name</label><input id="newName_${i}" name="newName_${i}" maxlength="28" autocomplete="off" placeholder="Enter player name" value="${escapeHtml(prior[i]||'')}" required></div>`).join('');
+ const prior=Array.from($('newNameFields').querySelectorAll('[data-new-player-slot]')).map(slot=>({name:slot.querySelector('input')?.value||'',profileId:slot.querySelector('select')?.value||''}));
+ const profiles=rosterState.code?rosterState.profiles:[];
+ $('newNameFields').innerHTML=Array.from({length:count},(_,i)=>{
+  const old=prior[i]||{};
+  const profile=profiles.find(p=>p.id===old.profileId);
+  const chooser=profiles.length?`<label class="field" for="newProfile_${i}">Saved profile (optional)</label><select id="newProfile_${i}" data-profile-pick="${i}"><option value="">Guest / enter name</option>${profiles.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===old.profileId?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select>`:'';
+  return `<div data-new-player-slot><label class="field" for="newName_${i}">Player ${i+1} name</label>${chooser}<input id="newName_${i}" name="newName_${i}" maxlength="28" autocomplete="off" placeholder="Enter player name" value="${escapeHtml(profile?profile.name:old.name||'')}" ${profile?'readonly':''} required></div>`;
+ }).join('');
+ $('newNameFields').querySelectorAll('[data-profile-pick]').forEach(select=>select.onchange=()=>{
+  const index=Number(select.dataset.profilePick),input=$('newName_'+index);
+  const chosen=profiles.find(p=>p.id===select.value);input.readOnly=!!chosen;
+  if(chosen)input.value=chosen.name;
+  else{input.value='';input.focus();}
+ });
+ $('newRosterHint').textContent=profiles.length?`Linked to ${rosterState.name}: choose saved profiles, or enter guests.`:'Create or join a shared roster on the main page to reuse players across sessions.';
 }
 function openCreateDialog(){
  $('newPlayerCount').value='2';$('newNameFields').innerHTML='';populateNewNames();
@@ -63,15 +76,18 @@ function setupLanding(){
   e.preventDefault();$('createError').hidden=true;
   const count=Number($('newPlayerCount').value);
   const names=Array.from({length:count},(_,i)=>$('newName_'+i).value.trim());
+  const profileIds=Array.from({length:count},(_,i)=>$('newProfile_'+i)?.value||'');
   const rates={bonus:Number($('newBonusRate').value),game:Number($('newGameRate').value),foul:Number($('newFoulRate').value)};
   const rawRates=['newBonusRate','newGameRate','newFoulRate'].map(id=>$(id).value.trim());
   let error='';
   if(!validInt(count,2,4))error='Choose 2, 3 or 4 players.';
   else if(names.some(n=>!n))error='Enter a name for every player.';
   else if(new Set(names.map(n=>n.toLowerCase())).size!==count)error='Player names must be different.';
+  else if(new Set(profileIds.filter(Boolean)).size!==profileIds.filter(Boolean).length)error='Each saved profile can only be selected once per session.';
+  else if(profileIds.some(id=>id&&!rosterState.profiles.some(p=>p.id===id)))error='A saved profile is no longer available. Reopen setup.';
   else if(rawRates.some(s=>s==='')||Object.values(rates).some(n=>!validInt(n)))error='Enter valid whole-number rates for Bonus, Game and Foul.';
   if(error){$('createError').textContent=error;$('createError').hidden=false;return}
-  const draft=defaults(count);draft.players=draft.players.map((p,i)=>({...p,name:names[i]}));draft.rates=rates;
+  const draft=defaults(count);draft.players=draft.players.map((p,i)=>({...p,name:names[i],...(profileIds[i]?{profileId:profileIds[i]}:{})}));draft.rates=rates;
   try{setBusy(true);await createLiveRoom(draft);$('createSessionDialog').close();notify('Room created');}
   catch(err){$('createError').textContent=firebaseError(err);$('createError').hidden=false;console.warn(err)}
   finally{setBusy(false)}
@@ -87,6 +103,7 @@ function setupLanding(){
  if(!configured){$('welcomeSetup').hidden=false;$('welcomeSetup').textContent='Firebase is not configured. Add your Firebase web settings before creating or joining a room.'}
  const linked=normalizeRoomCode(new URLSearchParams(location.search).get('room'));
  showSessions();
+ initSavedRoster();
  if(validRoomCode(linked))openJoinDialog(linked);
 }
 async function copyText(text,message){if(!text){notify(message);return}try{await navigator.clipboard.writeText(text);notify(message)}catch(e){const inp=document.createElement('textarea');inp.value=text;inp.style.position='fixed';inp.style.top='-9999px';document.body.append(inp);inp.select();const worked=document.execCommand('copy');inp.remove();notify(worked?message:'Copy unavailable. Code: '+text)}}
@@ -102,7 +119,18 @@ async function ensureFirebase(){if(!configured)throw Error('Firebase not configu
 }
 async function createLiveRoom(data){if(!Array.isArray(data.players)||data.players.length<2||data.players.length>4)throw Error('Choose 2–4 players');const fb=await ensureFirebase();
  for(let tries=0;tries<5;tries++){const code=generateRoomCode(),ref=fb.dbAPI.ref(fb.db,'rooms/'+code);
- try{await fb.dbAPI.set(ref,{createdBy:session.uid,createdAt:Date.now(),data:roomPayload(data)});await joinLiveRoom(code,data);return;}catch(e){if(/permission.denied/i.test(String(e?.message||e))&&tries<4)continue;throw e;}}
+ try{
+  await fb.dbAPI.set(ref,{createdBy:session.uid,createdAt:Date.now(),data:roomPayload(data)});
+  // A roster index is an optional second write; scoring must not depend on it.
+  // We never expose the secret roster code in a publicly shared room.
+  const linked=data.players.filter(p=>validProfileId(p.profileId));
+  if(rosterState.code&&linked.length){
+   const participants=Object.fromEntries(linked.map(p=>[p.profileId,true]));
+   try{await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`rosters/${rosterState.code}/sessions/${code}`),{createdAt:Date.now(),participants});}
+   catch(err){console.warn('Roster history indexing failed',err);notify('Room created, but player history did not link. Check roster rules.');}
+  }
+  await joinLiveRoom(code,data);return;
+ }catch(e){if(/permission.denied/i.test(String(e?.message||e))&&tries<4)continue;throw e;}}
  throw Error('Could not generate a unique room. Try again.');}
 async function joinFromInput(raw){
  const code=normalizeRoomCode(raw);
@@ -113,6 +141,145 @@ async function joinFromInput(raw){
  }catch(e){if(!$('joinSessionDialog').open)openJoinDialog(code);$('joinError').textContent=firebaseError(e);$('joinError').hidden=false;notify('Could not join room');console.warn(e)}
  finally{setBusy(false)}
 }
+// V0.9.12 — shared roster, deliberately separate from room transport.
+// Roster invite codes act as shared access secrets: keep them within your group.
+// Profiles track rooms through a roster-private index, not a cached wallet balance.
+const ROSTER_STORE_KEY='sg_numberball_v0912_shared_roster';
+const rosterState={code:null,name:'',profiles:[],sessions:{},unsubscribe:null,loading:false};
+const rosterAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const validRosterCode=code=>/^[A-HJ-NP-Z2-9]{10}$/.test(code);
+const validProfileId=id=>typeof id==='string'&&/^prof-[a-z0-9-]{10,80}$/.test(id);
+const safeRosterName=n=>String(n||'Number Ball Crew').trim().slice(0,50);
+function rosterCodeInput(s){return String(s||'').toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,'').slice(0,10)}
+function generateRosterCode(){const a=new Uint32Array(10);crypto.getRandomValues(a);return Array.from(a,x=>rosterAlphabet[x%rosterAlphabet.length]).join('');}
+function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,createdAt:Number(p.createdAt)||0})).sort((a,b)=>a.name.localeCompare(b.name));}
+function renderRoster(){
+ const has=!!rosterState.code;
+ $('rosterEmpty').hidden=has;$('rosterActive').hidden=!has;
+ if(!has)return;
+ $('rosterTitle').textContent=rosterState.name||'Shared roster';
+ $('rosterCodeLabel').textContent=rosterState.code;
+ $('rosterCount').textContent=`${rosterState.profiles.length} player${rosterState.profiles.length===1?'':'s'}`;
+ $('rosterPlayers').innerHTML=rosterState.profiles.length?rosterState.profiles.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml(p.name.charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.name)}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No profiles yet. Add your regular players once and reuse them in new sessions.</p>';
+ if($('createSessionDialog').open)populateNewNames();
+}
+function closeActiveRoster(){if(rosterState.unsubscribe){rosterState.unsubscribe();rosterState.unsubscribe=null;}
+ rosterState.code=null;rosterState.name='';rosterState.profiles=[];rosterState.sessions={};renderRoster();}
+async function activateRoster(code){
+ const fb=await ensureFirebase();const path=fb.dbAPI.ref(fb.db,'rosters/'+code);
+ const snap=await fb.dbAPI.get(path);if(!snap.exists())throw Error('Roster not found. Check the 10-character invite code.');
+ closeActiveRoster();rosterState.code=code;rosterState.loading=true;
+ rosterState.name=safeRosterName(snap.val().name);rosterState.profiles=rosterProfiles(snap.val().profiles);
+ rosterState.sessions=snap.val().sessions||{};
+ localStorage.setItem(ROSTER_STORE_KEY,code);renderRoster();
+ rosterState.unsubscribe=fb.dbAPI.onValue(path,s=>{
+  if(rosterState.code!==code)return;
+  if(!s.exists()){closeActiveRoster();localStorage.removeItem(ROSTER_STORE_KEY);notify('Roster unavailable');return;}
+  const v=s.val();rosterState.name=safeRosterName(v.name);rosterState.profiles=rosterProfiles(v.profiles);rosterState.sessions=v.sessions||{};rosterState.loading=false;
+  renderRoster();
+ },e=>{rosterState.loading=false;notify('Roster sync issue: '+firebaseError(e));});
+}
+async function initSavedRoster(){let code=rosterCodeInput(localStorage.getItem(ROSTER_STORE_KEY));if(!validRosterCode(code))return;
+ try{await activateRoster(code);}catch(e){console.warn('Saved roster could not be opened',e);closeActiveRoster();notify('Could not load saved roster. Join again from Players.');}}
+async function saveNewRoster(){
+ const name=safeRosterName($('rosterNewName').value);if(!name)return;
+ const fb=await ensureFirebase();
+ for(let i=0;i<5;i++){
+  const code=generateRosterCode();
+  try{await fb.dbAPI.set(fb.dbAPI.ref(fb.db,'rosters/'+code),{createdBy:session.uid,createdAt:Date.now(),name});await activateRoster(code);return;}
+  catch(e){if(/permission.denied/i.test(String(e?.message||e))&&i<4)continue;throw e;}
+ }
+ throw Error('Could not create a new roster. Try again.');
+}
+function setupRoster(){
+ renderRoster();
+ $('rosterCreateBtn').onclick=()=>{$('rosterNewName').value='My Number Ball Crew';$('rosterError').hidden=true;$('rosterDialog').showModal();};
+ $('rosterJoinBtn').onclick=()=>{$('rosterJoinCode').value='';$('rosterJoinError').hidden=true;$('rosterJoinDialog').showModal();};
+ $('rosterSwitchBtn').onclick=()=>{$('rosterSwitchDialog').showModal();};
+ $('rosterConfirmSwitch').onclick=()=>{closeActiveRoster();localStorage.removeItem(ROSTER_STORE_KEY);$('rosterSwitchDialog').close();};
+ $('rosterCopyBtn').onclick=()=>copyText(rosterState.code||'','Roster invite code copied');
+ $('rosterJoinCode').oninput=e=>{e.target.value=rosterCodeInput(e.target.value)};
+ $('rosterForm').onsubmit=async e=>{
+  e.preventDefault();$('rosterError').hidden=true;const b=$('rosterCreateSubmit');b.disabled=true;
+  try{await saveNewRoster();$('rosterDialog').close();notify('Shared roster created');}
+  catch(err){$('rosterError').textContent=firebaseError(err);$('rosterError').hidden=false;console.warn(err)}finally{b.disabled=false;}
+ };
+ $('rosterJoinForm').onsubmit=async e=>{
+  e.preventDefault();$('rosterJoinError').hidden=true;
+  const code=rosterCodeInput($('rosterJoinCode').value);
+  if(!validRosterCode(code)){$('rosterJoinError').textContent='Enter the 10-character roster code.';$('rosterJoinError').hidden=false;return;}
+  const b=$('rosterJoinSubmit');b.disabled=true;
+  try{await activateRoster(code);$('rosterJoinDialog').close();notify('Shared roster joined');}
+  catch(err){$('rosterJoinError').textContent=firebaseError(err);$('rosterJoinError').hidden=false;console.warn(err)}finally{b.disabled=false;}
+ };
+ $('rosterAddBtn').onclick=()=>{$('profileNewName').value='';$('profileError').hidden=true;$('profileAddDialog').showModal();};
+ $('profileAddForm').onsubmit=async e=>{
+  e.preventDefault();const n=$('profileNewName').value.trim();
+  if(!n||n.length>28){$('profileError').textContent='Enter a player name of up to 28 characters.';$('profileError').hidden=false;return;}
+  if(rosterState.profiles.some(p=>p.name.toLowerCase()===n.toLowerCase())){$('profileError').textContent='This roster already has a player with that name.';$('profileError').hidden=false;return;}
+  const b=$('profileAddSubmit');b.disabled=true;$('profileError').hidden=true;
+  try{
+   const fb=await ensureFirebase();const code=rosterState.code;if(!code)throw Error('Join a roster first.');
+   const id='prof-'+generateId();
+   await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`rosters/${code}/profiles/${id}`),{name:n,createdAt:Date.now()});
+   $('profileAddDialog').close();notify(n+' added to roster');
+  }catch(err){$('profileError').textContent=firebaseError(err);$('profileError').hidden=false;console.warn(err)}finally{b.disabled=false;}
+ };
+ $('rosterPlayers').onclick=e=>{const btn=e.target.closest('[data-profile-open]');if(btn)openPlayerProfile(btn.dataset.profileOpen);};
+ $('profileReloadBtn').onclick=()=>openPlayerProfile(profileDetailId);
+}
+let profileDetailId=null,profileReadToken=0;
+function profileHistoryTotals(profileId,roomData){
+ const players=Array.isArray(roomData.players)?roomData.players:Object.values(roomData.players||{});
+ const player=players.find(p=>p.profileId===profileId);if(!player)return null;
+ const rates={bonus:Number(roomData.rates?.bonus??1),game:Number(roomData.rates?.game??2),foul:Number(roomData.rates?.foul??1)};
+ const events=Array.isArray(roomData.events)?roomData.events:Object.values(roomData.events||{});
+ const stats={games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,net:0,foulCost:0};
+ const index=players.length;
+ for(const e of events){
+  const v=valuedEvent(e,rates,players);
+  stats.net+=Number(v.deltas?.[player.id]||0);
+  if(e.kind==='game'){stats.games++;if(e.actor===player.id)stats.won++;}
+  if(e.kind==='bonus'&&e.actor===player.id)stats.bonuses++;
+  if(e.kind==='foul'&&e.actor===player.id){stats.fouls+=Number(e.quantity)||0;stats.foulCost+=v.poolDelta;}
+  if(index>2&&(e.kind==='game'||e.kind==='bonus')&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]===player.id&&e.actor!==player.id){
+   if(e.kind==='game')stats.baoGame++;else stats.baoBonus++;
+  }
+ }
+ return {player,stats};
+}
+async function openPlayerProfile(profileId){
+ const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
+ profileDetailId=profileId;
+ $('profileDetailName').textContent=p.name;
+ $('profileDetailHint').textContent='Lifetime statistics from linked sessions';
+ $('profileLifetime').innerHTML='<div class="rosterLoading">Loading sessions…</div>';
+ $('profileSessionHistory').innerHTML='';
+ if(!$('profileDialog').open)$('profileDialog').showModal();
+ const token=++profileReadToken,code=rosterState.code;
+ const entries=Object.entries(rosterState.sessions).filter(([room,meta])=>validRoomCode(room)&&meta?.participants?.[profileId]).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0)).slice(0,100);
+ let rooms=[];let errors=0;
+ try{
+  const fb=await ensureFirebase();
+  for(let i=0;i<entries.length;i+=10){
+   const batch=await Promise.all(entries.slice(i,i+10).map(async([room,meta])=>{
+    try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room+'/data'));
+     if(!snap.exists())return null;
+     const t=profileHistoryTotals(profileId,snap.val());return t?{room,createdAt:meta.createdAt||0,...t}:null;
+    }catch(e){errors++;return null;}
+   }));rooms.push(...batch.filter(Boolean));
+   if(token!==profileReadToken||code!==rosterState.code)return;
+  }
+ }catch(e){errors++;}
+ if(token!==profileReadToken||code!==rosterState.code)return;
+ const total={games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,net:0,foulCost:0};
+ rooms.forEach(r=>Object.keys(total).forEach(k=>total[k]+=r.stats[k]));
+ const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bao given',total.baoGame+total.baoBonus]];
+ $('profileLifetime').innerHTML=items.map(([label,value])=>`<div class="rosterMetric"><span>${label}</span><strong>${value}</strong></div>`).join('')+`<p class="rosterNote">Game/bonus net: <b>${signed(total.net)}</b> · Foul contributions: <b>${cash(total.foulCost)}</b></p>`;
+ $('profileSessionHistory').innerHTML=rooms.length?rooms.map(r=>`<div class="rosterHistoryRow"><div><b>${escapeHtml(r.room)}</b><small>${new Date(r.createdAt).toLocaleDateString('en-SG')} · ${r.stats.games} games · ${r.stats.won} wins · ${r.stats.bonuses} bonuses · ${r.stats.fouls} fouls</small></div><strong class="${r.stats.net<0?'minus':''}">${signed(r.stats.net)}</strong></div>`).join(''):'<p class="rosterNoPlayers">No linked sessions yet. Select this player in a new session to start tracking.</p>';
+ $('profileDetailHint').textContent=errors?`${errors} session(s) could not be loaded. Try refreshing.`:`Showing ${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' (latest 100 only)':''} · Live totals at time of opening`;
+}
+
 // Compare event histories per active room. We deliberately ignore the first live
 // snapshot, which is initial data rather than a newly recorded action.
 let activityRoomCode=null, activityBaselineReady=false, activitySeen=new Set();
@@ -254,7 +421,7 @@ async function joinLiveRoom(code,initial){const fb=await ensureFirebase();if(ses
  session.unsubConnection=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'.info/connected'),snap=>{
  if(session.mode!=='live'||session.code!==code)return;session.connected=!!snap.val();setConnectionStatus();
  });}
-async function commit(mutator){if(session.mode!=='live'||activeWrite)return false;activeWrite=true;
+async function commit(mutator, rejectedMessage='Session changed. Refresh and try again.'){if(session.mode!=='live'||activeWrite)return false;activeWrite=true;
  try{
   const fb=await ensureFirebase();const path=fb.dbAPI.ref(fb.db,'rooms/'+session.code+'/data');let rejected=false;
  const result=await fb.dbAPI.runTransaction(path,raw=>{
@@ -262,7 +429,7 @@ async function commit(mutator){if(session.mode!=='live'||activeWrite)return fals
  const draft=normalise(raw);if(mutator(draft)===false){rejected=true;return;}
  draft.revision=(Number(raw.revision)||0)+1;return roomPayload(draft);
  },{applyLocally:false});
- if(!result.committed){notify(rejected?'Session changed. Refresh and try again.':'Nothing to update');return false;}return true;
+ if(!result.committed){notify(rejected?rejectedMessage:'Nothing to update');return false;}return true;
  }catch(e){notify('Not saved: '+firebaseError(e));console.error(e);return false;}
  finally{activeWrite=false;}
 }
@@ -418,10 +585,9 @@ function soleBaoPayer(event){
 }
 function renderBaoStats(){
  const counts=Object.fromEntries(state.players.map(p=>[p.id,{game:0,bonus:0}]));
- const baoEvents=[];
  for(const e of state.events){
   const payer=soleBaoPayer(e);
-  if(payer){counts[payer][e.kind]++;baoEvents.push({event:e,payer});}
+  if(payer)counts[payer][e.kind]++;
  }
  const sums={game:0,bonus:0};
  $('baoRows').innerHTML=state.players.map(p=>{
@@ -429,12 +595,6 @@ function renderBaoStats(){
   return `<tr><td><span class="statsName" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span></td><td>${c.game}</td><td>${c.bonus}</td></tr>`;
  }).join('');
  $('baoTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${sums.game}</td><td>${sums.bonus}</td>`;
- $('baoHistory').innerHTML=baoEvents.length?baoEvents.slice().reverse().map(({event:e,payer})=>{
-  const type=e.kind==='game'?'Game':'Bonus';
-  const amount=valuedEvent(e).amount;
-  const game=Number.isFinite(Number(e.gameNo))?'Game '+e.gameNo:'Earlier result';
-  return `<div class="baoHistoryRow"><div><strong>${escapeHtml(name(payer))} → ${escapeHtml(name(e.actor))}</strong><small>${game} · Paid ${cash(amount)}</small></div><span class="baoHistoryType ${e.kind==='bonus'?'bonus':''}">${type} Bao</span></div>`;
- }).join(''):`<div class="empty">No sole-payer Bao recorded yet.${state.players.length===2?' Bao is not counted in 2-player games.':''}</div>`;
 }
 // Read-only round statistics. Events have a stored gameNo in all current rooms;
 // older events without it are grouped by counting the preceding game wins.
@@ -518,7 +678,7 @@ function render(){
  if(!state.players.some(p=>p.id===state.selected))state.selected=state.players[0].id;
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
  const actionHint=state.players.length===2?'1-to-1 payout':'All / Bao';$('bonusActionHint').textContent=actionHint;$('gameActionHint').textContent=actionHint;
- if($('orderDialog').open&&orderDraft.length&&orderDraft.some(id=>!state.players.some(p=>p.id===id))){orderDraft=state.players.map(p=>p.id);renderOrderDraft();}
+ if($('orderDialog').open)renderOrderDraft();
  const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}$('gameNo').textContent=String(gameNo()).padStart(2,'0');$('poolStat').textContent=fmt(t.pool);$('undoBtn').disabled=!state.events.length;$('selectedBadge').textContent=name(state.selected);
  $('players').innerHTML=state.players.map(p=>`<button type="button" class="player ${p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-pressed="${p.id===state.selected}"><div class="phead"><span class="avatar">${escapeHtml(p.name[0]?.toUpperCase()||'P')}</span><span class="indicator">${p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(p.name)}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`).join('');
  $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{state.selected=b.dataset.player;save();render()});
@@ -533,15 +693,23 @@ function render(){
 }
 // Player rotation changes only visual/order semantics. Player IDs, results and
 // settlements stay attached to the same person. Saved through room transaction.
-let orderDraft=[];
+let orderDraft=[],orderBase=[];
+const orderIsStale=()=>orderBase.length>0&&orderBase.join('|')!==state.players.map(p=>p.id).join('|');
+function loadLatestOrder(){
+ orderBase=state.players.map(p=>p.id);
+ orderDraft=orderBase.slice();
+ renderOrderDraft();
+}
 function renderOrderDraft(){
  $('orderList').innerHTML=orderDraft.map((id,index)=>{
   const player=state.players.find(p=>p.id===id);
   return `<div class="orderRow" role="listitem"><span class="orderPosition">${index+1}</span><span class="orderName">${escapeHtml(player?.name||'Unknown')}</span><span class="orderButtons"><button type="button" data-order-move="up" data-player-id="${escapeHtml(id)}" aria-label="Move ${escapeHtml(player?.name||'player')} up" ${index===0?'disabled':''}>↑</button><button type="button" data-order-move="down" data-player-id="${escapeHtml(id)}" aria-label="Move ${escapeHtml(player?.name||'player')} down" ${index===orderDraft.length-1?'disabled':''}>↓</button></span></div>`;
  }).join('');
- $('saveOrderBtn').disabled=orderDraft.join('|')===state.players.map(p=>p.id).join('|');
+ $('orderSyncWarning').hidden=!orderIsStale();
+ $('saveOrderBtn').disabled=orderIsStale()||orderDraft.join('|')===state.players.map(p=>p.id).join('|');
 }
-$('orderBtn').onclick=()=>{orderDraft=state.players.map(p=>p.id);renderOrderDraft();$('orderDialog').showModal()};
+$('orderBtn').onclick=()=>{loadLatestOrder();$('orderDialog').showModal()};
+$('orderReloadBtn').onclick=loadLatestOrder;
 $('orderList').onclick=e=>{
  const button=e.target.closest('[data-order-move]');if(!button)return;
  const index=orderDraft.indexOf(button.dataset.playerId);
@@ -553,13 +721,21 @@ $('orderList').onclick=e=>{
 $('reverseOrderBtn').onclick=()=>{orderDraft.reverse();renderOrderDraft()};
 $('saveOrderBtn').onclick=async()=>{
  const desired=orderDraft.slice();
+ const original=orderBase.join('|');
  const current=state.players.map(p=>p.id);
+ if(orderIsStale()){
+  renderOrderDraft();notify('Another device changed the order. Reload latest order first.');return;
+ }
  if(desired.join('|')===current.join('|')){$('orderDialog').close();return}
  const saved=await commit(draft=>{
+  const liveOrder=draft.players.map(p=>p.id).join('|');
+  // Compare the original order, not revision: scores can be recorded while
+  // someone has this dialog open without blocking their order change.
+  if(liveOrder!==original)return false;
   const byId=new Map(draft.players.map(p=>[p.id,p]));
   if(desired.length!==byId.size||new Set(desired).size!==desired.length||desired.some(id=>!byId.has(id)))return false;
   draft.players=desired.map(id=>byId.get(id));
- });
+ },'Another device changed the player order. Reload latest order and try again.');
  if(saved){$('orderDialog').close();notify('Player order updated for everyone');}
 };
 let actionKind='bonus',mode='all',baoPlayer=null;
@@ -632,7 +808,7 @@ function buildNames(count){$('nameFields').innerHTML=Array.from({length:count},(
 $('settingsBtn').onclick=()=>{$('playerCount').value=state.players.length;$('bonusRate').value=state.rates.bonus;$('gameRate').value=state.rates.game;$('foulRate').value=state.rates.foul;buildNames(state.players.length);$('settingsDialog').showModal()};$('playerCount').onchange=()=>buildNames(Number($('playerCount').value));
 function confirmAction(title,body,callback,label='Confirm'){$('confirmTitle').textContent=title;$('confirmText').textContent=body;$('confirmYes').textContent=label;$('confirmYes').classList.toggle('undoConfirm',label==='Undo result');$('confirmDialog').showModal();$('confirmYes').onclick=()=>{$('confirmDialog').close();callback()};}
 $('settingsForm').onsubmit=async e=>{e.preventDefault();const count=Number($('playerCount').value),rates={bonus:Number($('bonusRate').value),game:Number($('gameRate').value),foul:Number($('foulRate').value)};if(Object.values(rates).some(v=>!validInt(v))){notify('Use whole-number rates');return}const names=Array.from({length:count},(_,i)=>$('player_'+i).value.trim());if(names.some(x=>!x)||new Set(names.map(x=>x.toLowerCase())).size!==count){notify('Enter distinct player names');return}
- const apply=async()=>{if(await commit(draft=>{const old=draft.players;draft.players=names.map((name,i)=>({id:old[i]?.id||'p'+(i+1),name}));if(Object.keys(rates).some(k=>rates[k]!==draft.rates[k])&&draft.events.length&&!draft.rateBackup){draft.rateBackup={rates:{...draft.rates},events:JSON.parse(JSON.stringify(draft.events)),savedAt:new Date().toISOString()};}draft.rates=rates;if(count!==old.length){draft.events=[];draft.tableSettlement=null;}})){$('settingsDialog').close();notify('Session updated')}};
+ const apply=async()=>{if(await commit(draft=>{const old=draft.players;draft.players=names.map((name,i)=>({id:old[i]?.id||'p'+(i+1),name,...(old[i]?.profileId?{profileId:old[i].profileId}:{})}));if(Object.keys(rates).some(k=>rates[k]!==draft.rates[k])&&draft.events.length&&!draft.rateBackup){draft.rateBackup={rates:{...draft.rates},events:JSON.parse(JSON.stringify(draft.events)),savedAt:new Date().toISOString()};}draft.rates=rates;if(count!==old.length){draft.events=[];draft.tableSettlement=null;}})){$('settingsDialog').close();notify('Session updated')}};
  if(count!==state.players.length&&state.events.length)confirmAction('Change players?',`Changing the count clears all previous results, fouls and pool totals.`,apply);
  else if(state.events.length&&Object.keys(rates).some(k=>rates[k]!==state.rates[k])){
   const changed=Object.keys(rates).filter(k=>rates[k]!==state.rates[k]).map(k=>`${k}: $${state.rates[k]} → $${rates[k]}`).join(' · ');
@@ -903,4 +1079,5 @@ $('exportEventsBtn').onclick=()=>{
  notify('Detailed event log exported');
 };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+setupRoster();
 setupLanding();

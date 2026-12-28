@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v0.9.10</title>
+<title>Number Ball — Live Scorekeeper v0.9.11</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -399,22 +399,16 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .orderTrigger{min-height:36px;border:1px solid #366b59;background:#12241e;border-radius:10px;color:#7dffcf;padding:7px 13px;font-size:12px;font-weight:850;white-space:nowrap}
 .orderTrigger:hover{background:#1b342c;border-color:#49f5bb}
 .baoStatsHeader{margin:22px 0 10px}
-.baoStatsHeader h3,.baoHistoryHeader h3{font-size:16px;color:#f3f9ff;margin:0 0 6px}
+.baoStatsHeader h3{font-size:16px;color:#f3f9ff;margin:0 0 6px}
 .baoStatsHeader p{font-size:12px;line-height:1.5;margin:0}
 .baoStatsTable th:first-child,.baoStatsTable td:first-child{width:43%}
 .baoStatsTable th:nth-child(2),.baoStatsTable td:nth-child(2){color:#c7a6ff}
 .baoStatsTable th:nth-child(3),.baoStatsTable td:nth-child(3){color:#a1f94b}
 .baoStatsTable th{color:#a9b9c9!important}
-.baoHistoryHeader{display:flex;align-items:baseline;justify-content:space-between;gap:9px;margin:20px 0 8px}
-.baoHistoryHeader .small{font-size:11px}
-.baoHistory{border:1px solid #293842;border-radius:13px;background:#0b0f15;max-height:250px;overflow-y:auto}
-.baoHistoryRow{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #252e3a;padding:11px 12px}
-.baoHistoryRow:last-child{border-bottom:0}
-.baoHistoryRow strong{font-size:13px;display:block;color:#f3f9ff;font-weight:750}
-.baoHistoryRow small{display:block;color:#91a2b5;font-size:11px;margin-top:3px}
-.baoHistoryType{font-size:11px;padding:5px 7px;border-radius:7px;white-space:nowrap;font-weight:850;background:#231936;color:#cbaaff;border:1px solid #4b3472}
-.baoHistoryType.bonus{background:#142b1c;color:#a1f94b;border-color:#315b3a}
-.baoHistory .empty{padding:15px;font-size:12px}
+.orderSyncWarning{border:1px solid #b9833d;background:#302317;color:#ffdda5;border-radius:12px;padding:12px;margin:0 0 13px;line-height:1.45;font-size:12px}
+.orderSyncWarning[hidden]{display:none}
+.orderSyncWarning button{display:block;margin-top:10px;min-height:38px;width:100%;border-radius:8px;border:1px solid #b9833d;background:#4b3520;color:#fff0d0;font-size:12px;font-weight:800}
+#saveOrderBtn:disabled{opacity:.4;filter:saturate(.25);cursor:not-allowed;box-shadow:none}
 .orderDialog{width:min(490px,calc(100vw - 20px))}
 .orderHint{margin:0 0 16px;font-size:13px;line-height:1.55}
 .orderList{display:grid;gap:8px}
@@ -426,9 +420,9 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .orderButtons button:disabled{opacity:.27;cursor:default}
 .reverseOrderBtn{display:block;width:100%;margin-top:13px;background:#172b23;border:1px solid #3c805c;color:#a1f94b;padding:13px;border-radius:11px;font-size:14px;font-weight:850}
 .reverseOrderBtn:hover{background:#21392e}
-@media(max-width:380px){.playerOrderActions{gap:7px}.playerOrderActions .small{font-size:10px}.orderTrigger{padding:7px 10px}.baoHistoryRow{padding:10px 8px}}
+@media(max-width:380px){.playerOrderActions{gap:7px}.playerOrderActions .small{font-size:10px}.orderTrigger{padding:7px 10px}}
 
-/* V0.9.10 — Per-game stat breakdown. Each round can expand independently. */
+/* V0.9.12 — Per-game stat breakdown. Each round can expand independently. */
 .roundStatsHeader{display:flex;justify-content:space-between;align-items:start;gap:10px;margin:24px 0 10px}
 .roundStatsHeader h3{font-size:15px;color:#f1f6ff;margin:0 0 4px}
 .roundStatsHeader .muted{font-size:11px}
@@ -476,13 +470,50 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .roundEmpty{background:#0d1519;border:1px dashed #304439;border-radius:12px;padding:16px;color:#a8bdc8;font-size:12px;text-align:center}
 @media(min-width:720px){.roundPlayerList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.roundBody{padding:9px}.roundSummary{padding:12px 10px}.roundEventCount{font-size:9px}.roundPlayer{padding:10px}.roundPlayerFoot{gap:5px 10px}.roundMeta{font-size:10px}}
+
+/* V0.9.12 — Shared player roster (no changes to scoring layout). */
+.sharedRosterSection{margin:4px 0 26px}.sharedRosterSection .listHeading{margin-bottom:11px}
+.rosterIntro,.rosterActive{border:1px solid #283c44;border-radius:17px;background:#0b1118;padding:16px}
+.rosterIntro p{font-size:13px;color:#aab9c9;line-height:1.55;margin:0 0 14px}
+.rosterCtas{display:grid;grid-template-columns:1fr 1fr;gap:9px}.rosterCtas button{min-height:43px;font-size:13px}
+.rosterTop{display:flex;align-items:start;justify-content:space-between;gap:10px;margin-bottom:13px}
+.rosterTop strong{font-size:16px;color:#eaf4ff}.rosterMeta{margin-top:7px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:#99acc0;font-size:11px}
+.rosterCodeBtn{padding:4px 7px;background:#16251e;color:#a1f94b;border:1px solid #345d49;border-radius:7px;font-size:11px;font-weight:850;letter-spacing:.065em}
+.rosterSwitch{border:1px solid #30434f;background:#14202a;color:#a5b8cb;border-radius:9px;padding:8px 10px;font-size:11px;font-weight:750}
+.rosterPlayers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.rosterProfile{display:flex;align-items:center;gap:10px;text-align:left;min-width:0;border-radius:10px;padding:10px;background:#111b23;border:1px solid #2b3c48;color:#edf6ff;min-height:48px}
+.rosterProfile:focus-visible{outline:2px solid #a1f94b}.rosterAvatar{border-radius:50%;background:#193d31;color:#6efcc7;width:29px;height:29px;display:grid;place-items:center;font-weight:900;flex-shrink:0}
+.rosterPlayerName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:800;flex:1}.rosterArrow{font-size:22px;color:#9af4bd}
+.rosterNoPlayers{color:#95aabd;font-size:12px;line-height:1.5;grid-column:1/-1;margin:10px 0}
+.rosterAdd{margin-top:12px;min-height:40px;width:100%;border:1px dashed #4e8066;border-radius:10px;background:#10251e;color:#a1f94b;font-size:13px;font-weight:850}
+.rosterSetupHint{font-size:11px;color:#9fd7b5;line-height:1.5;margin:9px 0}
+.newNameGrid [data-new-player-slot]{display:block;min-width:0}
+.newNameGrid [data-new-player-slot] select{width:100%;margin-bottom:4px;color:#a1f94b}
+.newNameGrid [data-new-player-slot] input[readonly]{color:#d9f1e1;background:#14241d;border-color:#34563f}
+.profileDialog{width:min(590px,calc(100vw - 20px))}.rosterMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:17px 0}
+.rosterMetric{border:1px solid #2b3e4c;border-radius:12px;background:#0b141b;padding:12px 8px;display:flex;flex-direction:column;gap:7px;text-align:center}
+.rosterMetric span{font-size:10px;color:#a4b4c5}.rosterMetric strong{color:#a1f94b;font-size:23px}
+.rosterNote{grid-column:1/-1;font-size:11px;color:#9aafc0;line-height:1.6;margin:6px 0 3px}
+.rosterSessionHistory{display:grid;gap:7px}.rosterHistoryRow{border:1px solid #293947;border-radius:11px;padding:11px;display:flex;gap:9px;justify-content:space-between;align-items:center}
+.rosterHistoryRow b{font-size:12px}.rosterHistoryRow small{display:block;font-size:10px;color:#9aacbf;margin-top:5px;line-height:1.45}
+.rosterHistoryRow strong{white-space:nowrap;font-size:15px;color:#a1f94b}.rosterHistoryRow strong.minus{color:#ff82ac}
+.rosterRefresh{background:#182820;border:1px solid #365e48;color:#b6ffc9;border-radius:9px;padding:9px 11px;font-size:11px;font-weight:800}
+.rosterLoading{color:#b4c9d6;font-size:13px;grid-column:1/-1;padding:10px}
+@media(max-width:370px){.rosterCtas{grid-template-columns:1fr}.rosterIntro,.rosterActive{padding:12px}.rosterProfile{padding:8px 6px;gap:6px}.rosterPlayerName{font-size:11px}.rosterAvatar{width:25px;height:25px}.rosterMetrics{gap:5px}.rosterMetric strong{font-size:19px}}
+
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.10</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.12</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
+
+<section class="sharedRosterSection" aria-label="Shared player profiles">
+ <div class="listHeading"><h2>👥 Players</h2><span class="small">Shared roster</span></div>
+ <div id="rosterEmpty" class="rosterIntro"><p>Save your regular players once and track their games across new sessions. No player accounts needed.</p><div class="rosterCtas"><button id="rosterCreateBtn" class="primary" type="button">＋ Create roster</button><button id="rosterJoinBtn" class="secondary" type="button">Join roster code</button></div></div>
+ <div id="rosterActive" class="rosterActive" hidden><div class="rosterTop"><div><strong id="rosterTitle">Shared roster</strong><div class="rosterMeta"><button type="button" id="rosterCopyBtn" class="rosterCodeBtn">🔗 <span id="rosterCodeLabel"></span></button><span id="rosterCount"></span></div></div><button type="button" id="rosterSwitchBtn" class="rosterSwitch">Switch</button></div><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
+</section>
   <div class="listHeading"><h2>Recent sessions</h2><span class="small" id="sessionListStatus" role="status"></span></div>
   <div class="searchWrap"><input id="sessionSearch" type="search" aria-label="Search sessions" placeholder="Search player name or room code" autocomplete="off"></div>
   <div class="sessionsList" id="sessionsList"></div>
@@ -490,7 +521,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 </section>
 <div class="wrap" id="appShell" hidden>
 <div class="scoreTopbar"><button type="button" class="backHome" id="leaveBtn">← Sessions</button><div class="scoreTopActions"><button type="button" class="headbtn statsButton" id="statsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ Stats</button><button type="button" class="headbtn iconSettings" id="settingsBtn" aria-label="Session settings">⚙ Settings</button><button type="button" class="headbtn highlight" id="settlementBtn">▤ Settlement</button></div></div>
-<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.10</div><h1>NUMBER BALL</h1></div></div></header>
+<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.12</div><h1>NUMBER BALL</h1></div></div></header>
 <div class="roomLine"><div class="roomInfo"><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div><button class="shareIcon" id="shareBtn" type="button" title="Share room link" aria-label="Share room link">↗ Share</button></div>
 <div class="miniStats"><div class="miniStat"><span>Game</span><strong id="gameNo">01</strong></div><div class="miniStat"><span>Foul pool</span><strong class="poolText" id="poolStat">0</strong></div></div>
 <div class="rateStrip" aria-label="Current payout rates"><span>Game <strong id="scoreGameRate">$2</strong></span><span>Bonus <strong id="scoreBonusRate">$1</strong></span><span>Foul <strong id="scoreFoulRate">$1</strong></span></div>
@@ -515,6 +546,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
   <div class="modalhead"><div><div class="eyebrow">NEW SESSION</div><h2>Set up your table</h2></div><button type="button" class="close" data-close="createSessionDialog" aria-label="Close">✕</button></div>
   <p class="muted">Fill in the players and all rates before the room is created. You can edit them later in Settings.</p>
   <label class="field" for="newPlayerCount">Players</label><select id="newPlayerCount" required><option value="2" selected>2 players</option><option value="3">3 players</option><option value="4">4 players</option></select>
+  <p class="rosterSetupHint" id="newRosterHint"></p>
   <div id="newNameFields" class="newNameGrid"></div>
   <div class="formSection"><div class="formSectionTitle">Session rates <span class="small">Whole numbers only</span></div><div class="ratesGrid">
   <div><label class="field" for="newGameRate">Game</label><div class="stepper"><button class="stepbtn" type="button" data-step-target="newGameRate" data-step="-1">−</button><input id="newGameRate" type="number" inputmode="numeric" min="0" max="10000" step="1" value="2" required><button class="stepbtn" type="button" data-step-target="newGameRate" data-step="1">+</button></div></div>
@@ -523,6 +555,13 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
   </div></div>
   <p class="formError" id="createError" role="alert" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="createSessionDialog">Cancel</button><button class="primary" id="createBtn" type="submit">Create room</button></div>
 </form></dialog>
+
+<dialog id="rosterDialog" class="setupDialog"><form id="rosterForm"><div class="modalhead"><div><div class="eyebrow">SHARED PLAYERS</div><h2>Create a roster</h2></div><button type="button" class="close" data-close="rosterDialog">✕</button></div><p class="muted">One shared roster for your regular kakis. Anyone with its invite code can view and edit the profiles.</p><label class="field" for="rosterNewName">Roster name</label><input id="rosterNewName" maxlength="50" required placeholder="e.g. Friday Snooker Crew"><p class="formError" id="rosterError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="rosterDialog">Cancel</button><button class="primary" type="submit" id="rosterCreateSubmit">Create roster</button></div></form></dialog>
+<dialog id="rosterJoinDialog" class="joinDialog"><form id="rosterJoinForm"><div class="modalhead"><h2>Join shared roster</h2><button type="button" class="close" data-close="rosterJoinDialog">✕</button></div><p class="muted">Enter the invite code from your group's roster. This is separate from a room code.</p><label class="field" for="rosterJoinCode">10-character roster code</label><input id="rosterJoinCode" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDEFGHIJ" required><p class="formError" id="rosterJoinError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="rosterJoinDialog">Cancel</button><button class="primary" type="submit" id="rosterJoinSubmit">Join roster</button></div></form></dialog>
+<dialog id="rosterSwitchDialog" class="joinDialog"><div class="modalhead"><h2>Switch roster?</h2><button type="button" class="close" data-close="rosterSwitchDialog">✕</button></div><p class="notice">You'll stop viewing this roster on this device. No profiles or room scores will be deleted. Join it again using its code.</p><div class="modalbtns"><button class="secondary" type="button" data-close="rosterSwitchDialog">Cancel</button><button class="primary" type="button" id="rosterConfirmSwitch">Switch roster</button></div></dialog>
+<dialog id="profileAddDialog" class="joinDialog"><form id="profileAddForm"><div class="modalhead"><h2>Add player profile</h2><button type="button" class="close" data-close="profileAddDialog">✕</button></div><p class="muted">A unique name in this roster. Saved players can be selected when creating a session.</p><label class="field" for="profileNewName">Player name</label><input id="profileNewName" maxlength="28" required autocomplete="off" placeholder="e.g. Peter"><p class="formError" id="profileError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileAddDialog">Cancel</button><button class="primary" type="submit" id="profileAddSubmit">Save profile</button></div></form></dialog>
+<dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div><div class="eyebrow">PLAYER PROFILE</div><h2 id="profileDetailName">Player</h2></div><button type="button" class="close" data-close="profileDialog">✕</button></div><p class="muted" id="profileDetailHint">Loading linked sessions…</p><div id="profileLifetime" class="rosterMetrics"></div><div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Based on saved room results, with current scoring rates.</p></div><button type="button" class="rosterRefresh" id="profileReloadBtn">↻ Refresh</button></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Existing rooms aren't linked by matching names automatically. Guest entries stay guest entries. Totals exclude table fees and are not lifetime cash settlements.</p><div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
+
 <dialog id="joinSessionDialog" class="joinDialog"><form id="joinForm" novalidate><div class="modalhead"><div><div class="eyebrow">EXISTING SESSION</div><h2>Join a table</h2></div><button type="button" class="close" data-close="joinSessionDialog" aria-label="Close">✕</button></div>
 <p class="muted">Enter a six-character room code. Older eight-character codes still work.</p><label class="field" for="joinCode">Room code</label><input id="joinCode" type="text" maxlength="8" minlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required>
 <p class="formError" id="joinError" role="alert" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="joinSessionDialog">Cancel</button><button class="primary" id="joinBtn" type="submit">Join room</button></div></form></dialog>
@@ -538,15 +577,14 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 <dialog id="statsDialog" class="statsDialog" aria-labelledby="statsTitle"><div class="modalhead"><div><div class="eyebrow">LIVE SESSION</div><h2 id="statsTitle">Player stats</h2></div><button type="button" class="close" data-close="statsDialog" aria-label="Close player stats">✕</button></div>
 <p class="muted statsHint">Bonus and Game count wins. Fouls count individual fouls, including multiple recorded together. Updates automatically while open.</p>
 <div class="statsTableWrap"><table class="playerStatsTable"><thead><tr><th scope="col">Player</th><th scope="col">Game</th><th scope="col">Bonus</th><th scope="col">Foul</th></tr></thead><tbody id="statsRows"></tbody><tfoot><tr id="statsTotals"></tr></tfoot></table></div>
-<div class="roundStatsHeader"><div><h3>🎱 Game-by-game</h3><p class="muted">Tap a game to see every player's results and the actions recorded in that round. Fouls go to the table pool, not player winnings.</p></div><span class="small" id="roundStatsCount"></span></div>
-<div id="roundStats" class="roundStats" aria-label="Game-by-game statistics"></div>
 <div class="baoStatsHeader"><div><h3>🎁 Bao given away</h3><p class="muted">Times a player paid the whole Game or Bonus for somebody else. Only sole-payer Bao counts; 2-player payments do not.</p></div></div>
 <div class="statsTableWrap"><table class="playerStatsTable baoStatsTable"><thead><tr><th scope="col">Player paying</th><th scope="col">Game Bao</th><th scope="col">Bonus Bao</th></tr></thead><tbody id="baoRows"></tbody><tfoot><tr id="baoTotals"></tr></tfoot></table></div>
-<div class="baoHistoryHeader"><h3>Recent Bao payments</h3><span class="small">Newest first</span></div>
-<div id="baoHistory" class="baoHistory" aria-live="polite"></div>
+<div class="roundStatsHeader"><div><h3>🎱 Game-by-game</h3><p class="muted">Tap a game to see every player's results and the actions recorded in that round, including who paid Bao. Fouls go to the table pool, not player winnings.</p></div><span class="small" id="roundStatsCount"></span></div>
+<div id="roundStats" class="roundStats" aria-label="Game-by-game statistics"></div>
 <div class="modalbtns"><button class="primary" type="button" data-close="statsDialog">Done</button></div></dialog>
 <dialog id="orderDialog" class="orderDialog" aria-labelledby="orderTitle"><div class="modalhead"><div><div class="eyebrow">TABLE ROTATION</div><h2 id="orderTitle">Player order</h2></div><button type="button" class="close" data-close="orderDialog" aria-label="Close player order">✕</button></div>
 <p class="muted orderHint">Reverse direction when your group changes rotation, or use the arrows to arrange the players. Scores and historical results stay with their owners.</p>
+<div id="orderSyncWarning" class="orderSyncWarning" role="status" hidden><span>Another device changed the player order while this screen was open. Reload the latest order before saving.</span><button type="button" id="orderReloadBtn">Reload latest order</button></div>
 <div id="orderList" class="orderList" role="list" aria-label="Playing order"></div>
 <button type="button" id="reverseOrderBtn" class="reverseOrderBtn">⇅ Reverse order</button>
 <div class="modalbtns"><button class="secondary" type="button" data-close="orderDialog">Cancel</button><button class="primary" type="button" id="saveOrderBtn">Save order</button></div></dialog>
@@ -569,6 +607,6 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=0.9.10" defer></script>
+<script src="./app.js?v=0.9.12" defer></script>
 </body>
 </html>
