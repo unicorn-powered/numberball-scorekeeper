@@ -395,14 +395,47 @@ function totals(){
  }
  return {balances,gameBalances,foulBalances,fouls,bonuses,games,pool};
 }
+// Keep payout matching and any odd-cent split invariant when the playing
+// direction changes. All financial tie-breaks use stable player IDs, never
+// the current on-screen order.
+const stableFinancialOrder=()=>state.players.slice().sort((a,b)=>a.id.localeCompare(b.id,'en'));
 function netTransfers(balances){
- const debt=state.players.map(p=>({id:p.id,amount:Math.max(0,-balances[p.id])})).filter(x=>x.amount>0);
- const credit=state.players.map(p=>({id:p.id,amount:Math.max(0,balances[p.id])})).filter(x=>x.amount>0);
+ const ordered=stableFinancialOrder();
+ const debt=ordered.map(p=>({id:p.id,amount:Math.max(0,-balances[p.id])})).filter(x=>x.amount>0);
+ const credit=ordered.map(p=>({id:p.id,amount:Math.max(0,balances[p.id])})).filter(x=>x.amount>0);
  const lines=[];let i=0,j=0;
  while(i<debt.length&&j<credit.length){const amount=Math.min(debt[i].amount,credit[j].amount);if(amount>0)lines.push({from:debt[i].id,to:credit[j].id,amount});debt[i].amount-=amount;credit[j].amount-=amount;if(!debt[i].amount)i++;if(!credit[j].amount)j++;}
  return lines;
 }
 async function record(event){event.time=new Date().toISOString();event.id=generateId();event.writer=session.uid||'offline';return commit(draft=>{if(!draft.players.some(p=>p.id===event.actor)||Object.keys(event.deltas||{}).length!==draft.players.length||!Object.keys(event.deltas||{}).every(id=>draft.players.some(p=>p.id===id)))return false;if(['bonus','game','foul'].includes(event.kind)&&draft.rates[event.kind]!==event.rate)return false;const item={...event,calculationVersion:2,gameNo:1+draft.events.filter(e=>e.kind==='game').length};draft.events.push(item);});}
+// A Bao "given" means exactly one other player paid the whole result.
+// Crucially, the automatic 1-to-1 payment in 2-player mode is NOT Bao.
+function soleBaoPayer(event){
+ if(state.players.length<3||!['game','bonus'].includes(event.kind)||!Array.isArray(event.payers)||event.payers.length!==1)return null;
+ const payer=event.payers[0];
+ if(payer===event.actor||!state.players.some(p=>p.id===payer)||!state.players.some(p=>p.id===event.actor))return null;
+ return payer;
+}
+function renderBaoStats(){
+ const counts=Object.fromEntries(state.players.map(p=>[p.id,{game:0,bonus:0}]));
+ const baoEvents=[];
+ for(const e of state.events){
+  const payer=soleBaoPayer(e);
+  if(payer){counts[payer][e.kind]++;baoEvents.push({event:e,payer});}
+ }
+ const sums={game:0,bonus:0};
+ $('baoRows').innerHTML=state.players.map(p=>{
+  const c=counts[p.id];sums.game+=c.game;sums.bonus+=c.bonus;
+  return `<tr><td><span class="statsName" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span></td><td>${c.game}</td><td>${c.bonus}</td></tr>`;
+ }).join('');
+ $('baoTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${sums.game}</td><td>${sums.bonus}</td>`;
+ $('baoHistory').innerHTML=baoEvents.length?baoEvents.slice().reverse().map(({event:e,payer})=>{
+  const type=e.kind==='game'?'Game':'Bonus';
+  const amount=valuedEvent(e).amount;
+  const game=Number.isFinite(Number(e.gameNo))?'Game '+e.gameNo:'Earlier result';
+  return `<div class="baoHistoryRow"><div><strong>${escapeHtml(name(payer))} → ${escapeHtml(name(e.actor))}</strong><small>${game} · Paid ${cash(amount)}</small></div><span class="baoHistoryType ${e.kind==='bonus'?'bonus':''}">${type} Bao</span></div>`;
+ }).join(''):`<div class="empty">No sole-payer Bao recorded yet.${state.players.length===2?' Bao is not counted in 2-player games.':''}</div>`;
+}
 function renderStats(t=totals()){
  const sums={bonuses:0,games:0,fouls:0};
  $('statsRows').innerHTML=state.players.map(p=>{
@@ -411,12 +444,14 @@ function renderStats(t=totals()){
   return `<tr><td><span class="statsName" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span></td><td>${game}</td><td>${bonus}</td><td>${foul}</td></tr>`;
  }).join('');
  $('statsTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${sums.games}</td><td>${sums.bonuses}</td><td>${sums.fouls}</td>`;
+ renderBaoStats();
 }
 $('statsBtn').onclick=()=>{renderStats();$('statsDialog').showModal()};
 function render(){
  if(!state.players.some(p=>p.id===state.selected))state.selected=state.players[0].id;
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
  const actionHint=state.players.length===2?'1-to-1 payout':'All / Bao';$('bonusActionHint').textContent=actionHint;$('gameActionHint').textContent=actionHint;
+ if($('orderDialog').open&&orderDraft.length&&orderDraft.some(id=>!state.players.some(p=>p.id===id))){orderDraft=state.players.map(p=>p.id);renderOrderDraft();}
  const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}$('gameNo').textContent=String(gameNo()).padStart(2,'0');$('poolStat').textContent=fmt(t.pool);$('undoBtn').disabled=!state.events.length;$('selectedBadge').textContent=name(state.selected);
  $('players').innerHTML=state.players.map(p=>`<button type="button" class="player ${p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-pressed="${p.id===state.selected}"><div class="phead"><span class="avatar">${escapeHtml(p.name[0]?.toUpperCase()||'P')}</span><span class="indicator">${p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(p.name)}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`).join('');
  $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{state.selected=b.dataset.player;save();render()});
@@ -429,6 +464,37 @@ function render(){
    return `<div class="entry"><div><b>${escapeHtml(name(e.actor))} · ${kind}</b><small>Game ${e.gameNo} · ${new Date(e.time).toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'})} · ${desc}</small></div><span class="value">${e.kind==='foul'?'−':'+'}${fmt(amount)}</span></div>`;
  }).join(''):'<div class="empty">No results recorded yet.</div>';
 }
+// Player rotation changes only visual/order semantics. Player IDs, results and
+// settlements stay attached to the same person. Saved through room transaction.
+let orderDraft=[];
+function renderOrderDraft(){
+ $('orderList').innerHTML=orderDraft.map((id,index)=>{
+  const player=state.players.find(p=>p.id===id);
+  return `<div class="orderRow" role="listitem"><span class="orderPosition">${index+1}</span><span class="orderName">${escapeHtml(player?.name||'Unknown')}</span><span class="orderButtons"><button type="button" data-order-move="up" data-player-id="${escapeHtml(id)}" aria-label="Move ${escapeHtml(player?.name||'player')} up" ${index===0?'disabled':''}>↑</button><button type="button" data-order-move="down" data-player-id="${escapeHtml(id)}" aria-label="Move ${escapeHtml(player?.name||'player')} down" ${index===orderDraft.length-1?'disabled':''}>↓</button></span></div>`;
+ }).join('');
+ $('saveOrderBtn').disabled=orderDraft.join('|')===state.players.map(p=>p.id).join('|');
+}
+$('orderBtn').onclick=()=>{orderDraft=state.players.map(p=>p.id);renderOrderDraft();$('orderDialog').showModal()};
+$('orderList').onclick=e=>{
+ const button=e.target.closest('[data-order-move]');if(!button)return;
+ const index=orderDraft.indexOf(button.dataset.playerId);
+ const dest=index+(button.dataset.orderMove==='up'?-1:1);
+ if(index<0||dest<0||dest>=orderDraft.length)return;
+ [orderDraft[index],orderDraft[dest]]=[orderDraft[dest],orderDraft[index]];
+ renderOrderDraft();
+};
+$('reverseOrderBtn').onclick=()=>{orderDraft.reverse();renderOrderDraft()};
+$('saveOrderBtn').onclick=async()=>{
+ const desired=orderDraft.slice();
+ const current=state.players.map(p=>p.id);
+ if(desired.join('|')===current.join('|')){$('orderDialog').close();return}
+ const saved=await commit(draft=>{
+  const byId=new Map(draft.players.map(p=>[p.id,p]));
+  if(desired.length!==byId.size||new Set(desired).size!==desired.length||desired.some(id=>!byId.has(id)))return false;
+  draft.players=desired.map(id=>byId.get(id));
+ });
+ if(saved){$('orderDialog').close();notify('Player order updated for everyone');}
+};
 let actionKind='bonus',mode='all',baoPlayer=null;
 const opponents=()=>state.players.filter(p=>p.id!==state.selected);
 const fixedTotal=()=>state.rates[actionKind]*(state.players.length-1);
@@ -543,7 +609,7 @@ function tableLedger(t,bill){
  const remaining=configured?Math.max(0,bill.costCents-pool):null;
  const even=remaining===null?0:Math.floor(remaining/state.players.length);
  const extra=remaining===null?0:remaining%state.players.length;
- const share=Object.fromEntries(state.players.map((p,i)=>[p.id,even+(i<extra?1:0)]));
+ const share=Object.fromEntries(stableFinancialOrder().map((p,i)=>[p.id,even+(i<extra?1:0)]));
  const final=Object.fromEntries(state.players.map(p=>[p.id,game[p.id]]));
  if(configured&&!overPool)for(const p of state.players){
   final[p.id]=game[p.id]-foul[p.id]-share[p.id]+(p.id===bill.payerId?bill.costCents:0);
