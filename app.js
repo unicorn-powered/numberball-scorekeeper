@@ -696,6 +696,9 @@ function renderStats(t=totals()){
  renderRoundStats();
 }
 $('statsBtn').onclick=()=>{delete $('roundStats').dataset.rendered;renderStats();$('statsDialog').showModal()};
+$('scoreMenu').querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{$('scoreMenu').open=false}));
+document.addEventListener('pointerdown',e=>{const menu=$('scoreMenu');if(menu.open&&!menu.contains(e.target))menu.open=false;});
+$('activityToggleBtn').onclick=()=>{const expanded=$('activityExpanded');expanded.hidden=!expanded.hidden;$('activityToggleBtn').setAttribute('aria-expanded',String(!expanded.hidden));};
 function render(){
  if(!state.players.some(p=>p.id===state.selected))state.selected=state.players[0].id;
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
@@ -712,6 +715,22 @@ function render(){
    let amount=valuedEvent(e).amount;
    return `<div class="entry"><div><b>${escapeHtml(name(e.actor))} · ${kind}</b><small>Game ${e.gameNo} · ${new Date(e.time).toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'})} · ${desc}</small></div><span class="value">${e.kind==='foul'?'−':'+'}${fmt(amount)}</span></div>`;
  }).join(''):'<div class="empty">No results recorded yet.</div>';
+ $('players').dataset.count=String(state.players.length);
+ $('dockActionTip').textContent=state.players.length===2?'Game & bonus are one tap':'Choose All or Bao on the next screen';
+ const latest=events[0];
+ if(latest){
+   const label=scoreboardPlayerLabel(state.players.find(p=>p.id===latest.actor)).primary;
+   const kind=latest.kind==='game'?'Game won':latest.kind==='bonus'?'Bonus scored':latest.kind==='foul'?`Foul ×${Number(latest.quantity)||1}`:'Adjustment';
+   $('activityTickerKind').textContent='LATEST · GAME '+(latest.gameNo||'?');
+   $('activityLine').textContent=label+' · '+kind;
+   $('activityTickerIcon').textContent=latest.kind==='game'?'★':latest.kind==='bonus'?'✦':latest.kind==='foul'?'!':'↔';
+   $('activityPanel').dataset.kind=latest.kind;
+ }else{
+   $('activityTickerKind').textContent='LATEST RESULT';
+   $('activityLine').textContent='No results yet. Ready when you are.';
+   $('activityTickerIcon').textContent='↗';
+   $('activityPanel').removeAttribute('data-kind');
+ }
 }
 // Player rotation changes only visual/order semantics. Player IDs, results and
 // settlements stay attached to the same person. Saved through room transaction.
@@ -786,7 +805,22 @@ function updateTransfer(){const amounts=payerAllocation(),chosen=Object.keys(amo
  $('transferBreakdown').innerHTML=chosen.map(id=>`<div class="previewline"><span class="small">${escapeHtml(name(id))}</span><b>−${fmt(amounts[id])}</b></div>`).join('');
  $('transferSubmit').disabled=!chosen.length;$('transferSubmit').textContent=actionKind==='bonus'?'Record bonus':'Record game win';
 }
-$('allMode').onclick=()=>setMode('all');$('baoMode').onclick=()=>setMode('bao');$('bonusBtn').onclick=()=>openTransfer('bonus');$('gameBtn').onclick=()=>openTransfer('game');
+let lastTwoPlayerAction={at:0,kind:null,actor:null};
+async function oneTapResult(kind){
+ if(state.players.length!==2){openTransfer(kind);return}
+ if(activeWrite)return;
+ // Guard against an unintentional rapid double-tap on an instant action.
+ const actor=state.selected,other=opponents()[0];if(!other)return;
+ const now=Date.now();
+ if(now-lastTwoPlayerAction.at<750 && kind===lastTwoPlayerAction.kind && actor===lastTwoPlayerAction.actor)return;
+ lastTwoPlayerAction={at:now,kind,actor};
+ const rate=Number(state.rates[kind]),d=zero();d[actor]+=rate;d[other.id]-=rate;
+ const amounts={[other.id]:rate};
+ if(await record({kind,actor,total:rate,rate,payers:[other.id],payerAmounts:amounts,deltas:d,poolDelta:0,gameNo:gameNo()}))notify(kind==='game'?'Game win recorded':'Bonus recorded');
+ else lastTwoPlayerAction={at:0,kind:null,actor:null};
+}
+$('allMode').onclick=()=>setMode('all');$('baoMode').onclick=()=>setMode('bao');
+$('bonusBtn').onclick=()=>oneTapResult('bonus');$('gameBtn').onclick=()=>oneTapResult('game');
 $('transferForm').onsubmit=async e=>{e.preventDefault();const amounts=payerAllocation(),ids=Object.keys(amounts),total=fixedTotal();if(!ids.length){notify('Choose one Bao player');return}const d=zero(),actor=state.selected;d[actor]+=total;ids.forEach(id=>d[id]-=amounts[id]);if(await record({kind:actionKind,actor,total,rate:state.rates[actionKind],payers:ids,payerAmounts:amounts,deltas:d,poolDelta:0,gameNo:gameNo()})){$('transferDialog').close();notify(actionKind==='bonus'?'Bonus recorded':'Game win recorded');}};
 $('foulBtn').onclick=()=>{$('foulExplain').textContent=name(state.selected)+' selected';$('foulQty').value='1';updateFoulPreview();$('foulDialog').showModal()};
 function updateFoulPreview(){const qty=Math.max(1,Number($('foulQty').value)||1);$('foulPreview').textContent=`${qty} foul${qty===1?'':'s'} · Pool +${fmt(qty*state.rates.foul)}`;}

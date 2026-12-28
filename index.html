@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v0.9.15</title>
+<title>Number Ball — Live Scorekeeper v1.0.0</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -543,11 +543,170 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .player .pname{white-space:normal;overflow:visible;overflow-wrap:anywhere;margin-top:7px;line-height:1.18}
 .player .pRegisteredName{display:block;color:#98acbe;font-size:11px;font-weight:600;margin-top:4px;line-height:1.25;letter-spacing:.01em}
 @media(max-width:400px){.rosterToggleBtn{font-size:11px;padding:8px 10px}.sharedRosterSection .compactRosterHeading{padding:10px 11px}}
+
+/* ============================================================
+   V1.0 — mobile-first scorekeeper. All data and IDs remain intact.
+   A genuine change in information hierarchy, not a colour reskin.
+   ============================================================ */
+:root{--v1bg:#06090b;--v1panel:#10171b;--v1line:#26343a;--v1white:#f3fcf6;--v1quiet:#8ca5a9;--v1lime:#b7ff5e;--v1mint:#49f5bb;--v1purple:#c49cff;--v1pink:#ff719c}
+body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,transparent 100%),var(--v1bg);color:var(--v1white)}
+#appShell{max-width:900px;margin:0 auto;padding-bottom:12px}
+#appShell .v1Topbar{display:flex;align-items:center;gap:13px;min-height:58px;margin:0 0 15px}
+.v1Back{color:#cfdecf;background:#14201e;border:1px solid #2b3e39;border-radius:12px;padding:10px 14px;white-space:nowrap;font-weight:800;font-size:12px}
+.v1TopBrand{display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:1;min-width:0}
+.v1TopTitle{font-size:16px;font-weight:950;letter-spacing:-.04em;white-space:nowrap}
+.v1Version{font-size:8px;font-weight:850;letter-spacing:.14em;color:#8ea9a4}
+.v1Menu{position:relative;z-index:30}
+.v1Menu summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:5px;width:77px;height:42px;background:#16211e;border:1px solid #34463c;border-radius:12px;color:#e6f7ed;cursor:pointer;font-size:14px;font-weight:900;letter-spacing:0}
+.v1Menu summary::-webkit-details-marker{display:none}.v1Menu summary span{font-size:11px;letter-spacing:0}
+.v1Menu[open] summary{background:#25372a;border-color:var(--v1lime)}
+.v1MenuPanel{position:absolute;right:0;top:50px;min-width:205px;background:#111b1b;border:1px solid #3b5748;border-radius:15px;padding:7px;box-shadow:0 18px 50px #000c;display:flex;flex-direction:column;gap:4px}
+.v1MenuPanel button{border-radius:9px;background:transparent;padding:13px 12px;text-align:left;color:#e4f0ed;font-size:13px;font-weight:750;white-space:nowrap}
+.v1MenuPanel button:hover,.v1MenuPanel button:focus-visible{background:#273b30}
+.v1MenuPanel button span{margin-left:9px}
+.v1Match{position:relative;border:1px solid #365146;background:linear-gradient(130deg,#14221d 0%,#0b1215 70%);border-radius:23px;overflow:hidden;box-shadow:inset 0 1px 0 #b7ff5e0d}
+.v1MatchPrimary{display:flex;gap:16px;align-items:center;padding:17px 20px 15px}
+.v1GameNumber{flex-shrink:0;display:flex;flex-direction:column;justify-content:center;gap:0;padding-right:20px;border-right:1px solid #2f4940}
+.v1GameNumber>span,.v1FoulPool>span{font-size:9px;letter-spacing:.18em;font-weight:900;color:#a5bdb1}
+.v1GameNumber strong{color:var(--v1white);font-size:58px;letter-spacing:-.085em;line-height:1.05;font-weight:950;font-variant-numeric:tabular-nums}
+.v1MatchSide{display:flex;flex-direction:column;gap:10px;justify-content:center;min-width:0;flex:1}
+.v1Connection{font-weight:850;font-size:12px}.v1Connection .roomStatus{font-size:12px}
+.v1Connection .roomStatus.is-live{color:var(--v1mint)}
+.v1RoomRow{display:flex;align-items:center;gap:8px}
+.v1RoomLabel{font-size:9px;color:#819e96;letter-spacing:.12em;font-weight:900}
+.v1Match .roomCode{background:#203228;border:1px solid #3e614b;border-radius:8px;color:#d1ffa4;letter-spacing:.07em;padding:7px 10px;font-size:12px;font-weight:900}
+.v1Match .shareIcon{border:1px solid #345443;background:#1a2e24;color:#b8fbd2;font-weight:900;border-radius:8px;padding:6px 10px;font-size:15px}
+.v1FoulPool{display:flex;align-items:flex-end;flex-direction:column;gap:5px;flex-shrink:0}
+.v1FoulPool strong{color:var(--v1pink);font-weight:950;font-size:35px;font-variant-numeric:tabular-nums;line-height:1}
+.v1Match .rateStrip{border-top:1px solid #284238;background:#0a1412;display:flex;gap:0;padding:0;margin:0;grid-template-columns:none}
+.v1Match .rateStrip>span{background:transparent!important;border:0!important;border-right:1px solid #243830!important;border-radius:0!important;flex:1;min-width:0;padding:10px 12px;display:flex;gap:8px;align-items:center;justify-content:center;color:#b1c7ba;font-size:11px;font-weight:750}
+.v1Match .rateStrip>span:last-child{border-right:0!important}
+.v1Match .rateStrip strong{font-size:13px;font-weight:900;font-variant-numeric:tabular-nums}
+.rateDot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.gameDot{background:var(--v1purple)}.bonusDot{background:var(--v1mint)}.foulDot{background:var(--v1pink)}
+.v1PlayerHeading{display:flex;align-items:end;justify-content:space-between;gap:8px;margin:22px 2px 12px}
+.v1SectionKicker{color:var(--v1mint);font-size:9px;letter-spacing:.16em;font-weight:900}
+.v1PlayerHeading h2{font-size:23px;letter-spacing:-.055em;font-weight:900;margin-top:3px}
+.v1SelectGuide{color:#79948e;font-size:11px;font-weight:750}
+#players.v1Players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#players.v1Players[data-count="3"] .player:last-child{grid-column:1/-1}
+#players.v1Players .player{position:relative;border-radius:18px;background:#10171a;border:1px solid #2d3a40;min-width:0;padding:15px 15px 13px;min-height:156px;text-align:left;display:flex;flex-direction:column;justify-content:initial;gap:0;transition:background .18s,border-color .18s,transform .1s;isolation:isolate}
+#players.v1Players .player::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(ellipse 180px 90px at 0 0,#49f5bb14,transparent 85%);pointer-events:none;opacity:0;z-index:-1}
+#players.v1Players .player.active{background:linear-gradient(150deg,#153026,#0d1c1b 75%);border:2px solid var(--v1mint);padding:14px 14px 12px;box-shadow:0 0 0 2px #49f5bb1a,inset 0 0 24px #49f5bb12}
+#players.v1Players .player.active::after{opacity:1}
+#players.v1Players .player:active{transform:scale(.99)}
+#players.v1Players .phead{gap:5px;align-items:center}
+#players.v1Players .avatar{background:#20332c;color:#c7e8d1;width:28px;height:28px;border-radius:10px;font-size:12px;font-weight:950}
+#players.v1Players .player.active .avatar{background:var(--v1mint);color:#092017}
+#players.v1Players .indicator{font-size:9px;letter-spacing:.05em;color:#849c97;font-weight:900}
+#players.v1Players .player.active .indicator{color:var(--v1mint)}
+#players.v1Players .pname{margin:10px 0 5px;font-size:16px;font-weight:900;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+#players.v1Players .pRegisteredName{display:block;font-size:10px;line-height:1.3;margin-top:4px;color:#88a99f;font-weight:600;letter-spacing:0}
+#players.v1Players .pscores{margin:auto 0 6px;align-items:baseline;gap:7px}
+#players.v1Players .pvalue{font-size:clamp(34px,5vw,44px);line-height:1.05;font-weight:950;color:#f6fff7;letter-spacing:-.075em}
+#players.v1Players .pvalue.plus{color:var(--v1lime)}
+#players.v1Players .pvalue.minus{color:var(--v1pink)}
+#players.v1Players .pfoul{font-size:15px;font-weight:850;color:#cf9eab}
+#players.v1Players .pfoot{border-top:1px solid #2a3a39;padding-top:9px;font-size:10px;color:#97aca7}
+#players.v1Players .player.active .pfoot{border-top-color:#325749}
+#activityPanel.v1Activity{background:#0b1214;border:1px solid #223a37;border-radius:16px;padding:0;margin:13px 0 18px;overflow:hidden;min-width:0}
+.v1ActivityTicker{padding:11px 13px;display:flex;align-items:center;gap:10px}
+.v1TickerIcon{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;background:#1a3028;color:var(--v1mint);flex-shrink:0;font-weight:900;font-size:16px}
+.v1TickerCopy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.v1TickerCopy small{font-size:9px;letter-spacing:.13em;font-weight:900;color:#739d8a}
+.v1TickerCopy strong{font-size:12px;color:#d6e8dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#activityToggleBtn{flex-shrink:0;color:#b8f3d1;background:#172b23;border-radius:10px;border:1px solid #2d5943;padding:9px;font-weight:800;font-size:11px}
+#activityToggleBtn[aria-expanded="true"] span{display:inline-block;transform:rotate(180deg)}
+#activityExpanded{padding:0 14px 8px;border-top:1px solid #263a35}
+#activityExpanded .entry{padding:11px 0}
+#quickScoringPanel.scoreDock{position:relative;left:auto;right:auto;bottom:auto;width:100%;max-width:none;margin:16px 0 18px;border-radius:22px;border:1px solid #385645;background:linear-gradient(150deg,#16291f,#0b1514);box-shadow:0 12px 40px #0008;padding:17px}
+.v1DockTop{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.v1DockLabel{font-size:10px;color:#9ab2a5;font-weight:950;letter-spacing:.11em}
+#selectedBadge{max-width:100%;padding:6px 12px;font-size:12px;background:#b7ff5e;color:#14200d;font-weight:950;border:0;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v1DockTip{font-size:11px;color:#779c8a;margin-left:auto}
+#quickScoringPanel .v1Actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#quickScoringPanel .v1Actions .act{border-radius:15px;min-height:104px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;padding:13px 14px;text-align:left;transition:filter .15s,transform .15s}
+#quickScoringPanel .v1Actions .act .symbol{font-size:30px;font-weight:950;line-height:1}
+#quickScoringPanel .v1Actions .act b{font-size:17px;font-weight:950;letter-spacing:-.025em}
+#quickScoringPanel .v1Actions .act small{display:block;font-size:9px;font-weight:700;margin-top:2px;line-height:1.25;white-space:normal}
+#quickScoringPanel .v1Actions .act.game{background:#302340;border:1px solid #8760a8;color:#f5e7ff}
+#quickScoringPanel .v1Actions .act.game .symbol{color:var(--v1purple)}
+#quickScoringPanel .v1Actions .act.game small{color:#d5b9fa}
+#quickScoringPanel .v1Actions .act.bonus{background:linear-gradient(125deg,#c5ff76,#9eff56);border:1px solid #d6ff9d;color:#142107}
+#quickScoringPanel .v1Actions .act.bonus .symbol{color:#1c3718}
+#quickScoringPanel .v1Actions .act.bonus small{color:#385921}
+#quickScoringPanel .v1Actions .act.foul{background:#402331;border:1px solid #ae557f;color:#ffdeea}
+#quickScoringPanel .v1Actions .act.foul .symbol{color:var(--v1pink)}
+#quickScoringPanel .v1Actions .act.foul small{color:#f6aacb}
+#quickScoringPanel .v1Actions .act:active{transform:scale(.965);filter:brightness(1.13)}
+#quickScoringPanel .v1DockTools{display:flex;gap:10px;margin:10px 0 0}
+#quickScoringPanel .v1DockTools .secondary{flex:1;padding:8px 10px;min-height:36px;font-size:11px;background:#15231e;border-color:#355244;color:#b6d3bc}
+#quickScoringPanel .v1DockTools #undoBtn{color:#ecb7c7}
+#quickScoringPanel .v1DockTools button:disabled{opacity:.36}
+/* Bottom sheets: all information/choices/confirmation visible in one place. */
+@media(max-width:700px){
+ body:has(#appShell:not([hidden])){padding:10px 10px calc(222px + env(safe-area-inset-bottom,0px))}
+ #appShell .v1Topbar{min-height:43px;margin-bottom:10px;gap:10px}
+ .v1TopTitle{font-size:15px}.v1Version{font-size:8px}
+ .v1Back{padding:10px 12px}
+ .v1MatchPrimary{padding:12px 12px 11px;gap:10px}
+ .v1GameNumber{padding-right:12px}
+ .v1GameNumber strong{font-size:47px}
+ .v1Connection .roomStatus{font-size:10px}
+ .v1RoomRow{gap:6px}
+ .v1RoomLabel{display:none}
+ .v1Match .roomCode{font-size:10px;padding:6px 8px}
+ .v1Match .shareIcon{font-size:13px;padding:5px 8px}
+ .v1FoulPool strong{font-size:28px}
+ .v1FoulPool>span{font-size:8px;white-space:nowrap}
+ .v1Match .rateStrip>span{padding:8px 3px;gap:4px;font-size:10px}
+ .v1Match .rateStrip strong{font-size:12px}
+ .v1PlayerHeading{margin:15px 2px 9px}
+ .v1PlayerHeading h2{font-size:21px}
+ #players.v1Players{gap:8px}
+ #players.v1Players .player{min-height:137px;padding:12px}
+ #players.v1Players .player.active{padding:11px}
+ #players.v1Players .pname{margin:8px 0 3px;font-size:15px}
+ #players.v1Players .pvalue{font-size:36px}
+ #players.v1Players .pfoot{font-size:9px}
+ #players.v1Players .pscores{gap:5px}
+ #players.v1Players .pfoul{font-size:13px}
+ #activityPanel.v1Activity{margin:12px 0 0}
+ #quickScoringPanel.scoreDock{position:fixed;z-index:14;left:0;right:0;bottom:0;width:100%;max-width:none;border-radius:21px 21px 0 0;margin:0;border:1px solid #426947;border-bottom:0;box-shadow:0 -14px 54px #000c;padding:11px 12px calc(10px + env(safe-area-inset-bottom,0px));background:linear-gradient(160deg,#13271f 0%,#0b1511 85%)}
+ #quickScoringPanel .v1DockTop{margin:0 0 8px;gap:8px}
+ #quickScoringPanel .v1DockLabel{font-size:9px}
+ #quickScoringPanel #selectedBadge{font-size:12px;padding:5px 10px}
+ #quickScoringPanel .v1DockTip{display:block;font-size:9px;color:#a6d3ba;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%}
+ #quickScoringPanel .v1Actions{gap:8px}
+ #quickScoringPanel .v1Actions .act{min-height:76px;padding:8px 9px;flex-direction:column;justify-content:center;align-items:center;gap:6px;border-radius:13px;text-align:center}
+ #quickScoringPanel .v1Actions .act .symbol{font-size:25px}
+ #quickScoringPanel .v1Actions .act b{font-size:15px}
+ #quickScoringPanel .v1Actions .act small{display:none}
+ #quickScoringPanel .v1DockTools{margin-top:7px;gap:8px}
+ #quickScoringPanel .v1DockTools .secondary{min-height:33px;font-size:10px;padding:6px 8px}
+ .toast{bottom:calc(176px + env(safe-area-inset-bottom,0px))}
+ dialog#transferDialog,dialog#foulDialog,dialog#manualDialog{position:fixed;inset:auto 0 0!important;margin:0 auto!important;max-height:90dvh;width:100%;max-width:580px;border-radius:24px 24px 0 0;padding:19px 18px calc(18px + env(safe-area-inset-bottom,0px));border-color:#466957;box-shadow:0 -16px 50px #000e}
+ dialog#transferDialog::before,dialog#foulDialog::before,dialog#manualDialog::before{content:"";display:block;width:48px;height:4px;background:#52735e;border-radius:20px;margin:-8px auto 16px}
+ #transferDialog .mode{margin:14px 0 10px}
+ #transferDialog .modebtn{min-height:57px}
+ #transferDialog .payertile{min-height:88px}
+ #transferDialog .modalbtns .primary,#foulDialog .modalbtns .primary{min-height:50px}
+}
+@media(max-width:360px){.v1Menu summary{width:67px}.v1TopTitle{font-size:13px}.v1Back span{display:none}.v1MatchPrimary{gap:7px}.v1GameNumber{padding-right:9px}.v1GameNumber strong{font-size:42px}.v1FoulPool strong{font-size:25px}#players.v1Players .pvalue{font-size:31px}#players.v1Players .player{padding:10px}#players.v1Players .player.active{padding:9px}#quickScoringPanel .v1Actions .act b{font-size:14px}}
+@media(min-width:701px){#appShell{max-width:860px}#players.v1Players{grid-template-columns:repeat(2,minmax(0,1fr))}#players.v1Players[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}#players.v1Players[data-count="3"] .player:last-child{grid-column:auto}#players.v1Players[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}#activityPanel.v1Activity{margin-bottom:12px}}
+@media(prefers-reduced-motion:reduce){#players.v1Players .player,#quickScoringPanel .v1Actions .act{transition:none}}
+
+@media(max-width:700px) and (min-height:780px){
+ #players.v1Players[data-count="2"] .player{min-height:195px;padding:16px}
+ #players.v1Players[data-count="2"] .player.active{padding:15px}
+ #players.v1Players[data-count="2"] .pvalue{font-size:49px}
+ #players.v1Players[data-count="2"] .pname{font-size:18px}
+}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.17</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V1.0.0</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -563,20 +722,44 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
   <p class="libraryPrivacy">Saved on this device only. Joining a room once adds it here; forgetting a room does not delete its scoreboard.</p>
 </section>
 <div class="wrap" id="appShell" hidden>
-<div class="scoreTopbar"><button type="button" class="backHome" id="leaveBtn">← Sessions</button><div class="scoreTopActions"><button type="button" class="headbtn statsButton" id="statsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ Stats</button><button type="button" class="headbtn iconSettings" id="settingsBtn" aria-label="Session settings">⚙ Settings</button><button type="button" class="headbtn highlight" id="settlementBtn">▤ Settlement</button></div></div>
-<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.17</div><h1>NUMBER BALL</h1></div></div></header>
-<div class="roomLine"><div class="roomInfo"><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div><button class="shareIcon" id="shareBtn" type="button" title="Share room link" aria-label="Share room link">↗ Share</button></div>
-<div class="miniStats"><div class="miniStat"><span>Game</span><strong id="gameNo">01</strong></div><div class="miniStat"><span>Foul pool</span><strong class="poolText" id="poolStat">0</strong></div></div>
-<div class="rateStrip" aria-label="Current payout rates"><span>Game <strong id="scoreGameRate">$2</strong></span><span>Bonus <strong id="scoreBonusRate">$1</strong></span><span>Foul <strong id="scoreFoulRate">$1</strong></span></div>
-<div class="sectionhead"><h2>Players</h2><div class="playerOrderActions"><span class="small">Tap to select</span><button type="button" id="orderBtn" class="orderTrigger" aria-haspopup="dialog" aria-controls="orderDialog">↕ Order</button></div></div>
-<section class="players" id="players" aria-label="Choose player"></section>
-<section class="main"><div class="stack">
-<section class="panel" id="quickScoringPanel"><div class="panelhead"><div><h2>Quick score</h2><p class="muted">Select a player, then choose an action.</p></div><span class="pill" id="selectedBadge">Player 1</span></div>
-<div class="actions"><button class="act game" id="gameBtn"><span class="symbol">★</span><span><b>Game win</b><small id="gameActionHint">All / Bao</small></span></button><button class="act" id="bonusBtn"><span class="symbol">＋</span><span><b>Bonus</b><small id="bonusActionHint">All / Bao</small></span></button><button class="act foul" id="foulBtn"><span class="symbol">!</span><span><b>Foul</b><small>Record count</small></span></button></div>
-<div class="toolbar"><button class="secondary" id="adjustBtn">↔ Adjust</button><button class="secondary" id="undoBtn">↶ Undo</button></div></section>
-
-</div><div class="stack"><section class="panel" id="activityPanel"><div class="panelhead"><div><h2>Activity</h2><p class="muted">Latest results</p></div></div><div id="history"></div></section></div></section>
-
+<div class="v1Topbar">
+  <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · V1.0.0</span></div>
+  <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
+    <div class="v1MenuPanel" aria-label="Session options">
+      <button type="button" id="statsBtn">▥ <span>Player stats</span></button>
+      <button type="button" id="settlementBtn">▤ <span>Settlement</span></button>
+      <button type="button" id="orderBtn">↕ <span>Player order</span></button>
+      <button type="button" id="settingsBtn">⚙ <span>Session settings</span></button>
+    </div>
+  </details>
+</div>
+<section class="v1Match" aria-label="Current match">
+  <div class="v1MatchPrimary">
+    <div class="v1GameNumber"><span>GAME</span><strong id="gameNo">01</strong></div>
+    <div class="v1MatchSide">
+      <div class="v1Connection"><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div>
+      <div class="v1RoomRow"><span class="v1RoomLabel">ROOM</span><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><button class="shareIcon" id="shareBtn" type="button" title="Share room link">↗</button></div>
+    </div>
+    <div class="v1FoulPool"><span>FOUL POOL</span><strong id="poolStat">0</strong></div>
+  </div>
+  <div class="rateStrip" aria-label="Current payout rates"><span><i class="rateDot gameDot"></i> Game <strong id="scoreGameRate">2</strong></span><span><i class="rateDot bonusDot"></i> Bonus <strong id="scoreBonusRate">1</strong></span><span><i class="rateDot foulDot"></i> Foul <strong id="scoreFoulRate">1</strong></span></div>
+</section>
+<div class="v1PlayerHeading"><div><span class="v1SectionKicker">THE TABLE</span><h2>Who's scoring?</h2></div><span class="v1SelectGuide">Tap a player</span></div>
+<section class="players v1Players" id="players" aria-label="Choose player"></section>
+<section class="v1Activity" id="activityPanel" aria-label="Recent results">
+  <div class="v1ActivityTicker"><span class="v1TickerIcon" id="activityTickerIcon">↗</span><div class="v1TickerCopy"><small id="activityTickerKind">LATEST RESULT</small><strong id="activityLine">No results yet. Ready when you are.</strong></div><button type="button" id="activityToggleBtn" aria-controls="activityExpanded" aria-expanded="false">History <span aria-hidden="true">⌄</span></button></div>
+  <div id="activityExpanded" hidden><div id="history"></div></div>
+</section>
+<section class="scoreDock" id="quickScoringPanel" aria-label="Record a score">
+  <div class="v1DockTop"><span class="v1DockLabel">SCORING FOR</span><strong id="selectedBadge">Player 1</strong><span class="v1DockTip" id="dockActionTip">Tap an action below</span></div>
+  <div class="actions v1Actions">
+    <button class="act game" id="gameBtn" type="button"><span class="symbol">★</span><span><b>Game</b><small id="gameActionHint">All / Bao</small></span></button>
+    <button class="act bonus" id="bonusBtn" type="button"><span class="symbol">✦</span><span><b>Bonus</b><small id="bonusActionHint">All / Bao</small></span></button>
+    <button class="act foul" id="foulBtn" type="button"><span class="symbol">!</span><span><b>Foul</b><small>Choose count</small></span></button>
+  </div>
+  <div class="v1DockTools toolbar"><button class="secondary" id="adjustBtn" type="button">↔ Adjust</button><button class="secondary" id="undoBtn" type="button">↶ Undo last</button></div>
+</section>
 </div>
 <!-- Neon scoring announcements appear on every device receiving a new event. -->
 <div id="scoreAnnouncement" class="scoreAnnouncement" role="status" aria-live="polite" aria-atomic="true" hidden>
@@ -654,6 +837,6 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=0.9.17" defer></script>
+<script src="./app.js?v=1.0.0" defer></script>
 </body>
 </html>
