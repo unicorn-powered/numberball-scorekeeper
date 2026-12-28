@@ -422,7 +422,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .reverseOrderBtn:hover{background:#21392e}
 @media(max-width:380px){.playerOrderActions{gap:7px}.playerOrderActions .small{font-size:10px}.orderTrigger{padding:7px 10px}}
 
-/* V0.9.12 — Per-game stat breakdown. Each round can expand independently. */
+/* V0.9.13 — Per-game stat breakdown. Each round can expand independently. */
 .roundStatsHeader{display:flex;justify-content:space-between;align-items:start;gap:10px;margin:24px 0 10px}
 .roundStatsHeader h3{font-size:15px;color:#f1f6ff;margin:0 0 4px}
 .roundStatsHeader .muted{font-size:11px}
@@ -471,7 +471,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 @media(min-width:720px){.roundPlayerList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.roundBody{padding:9px}.roundSummary{padding:12px 10px}.roundEventCount{font-size:9px}.roundPlayer{padding:10px}.roundPlayerFoot{gap:5px 10px}.roundMeta{font-size:10px}}
 
-/* V0.9.12 — Shared player roster (no changes to scoring layout). */
+/* V0.9.13 — Shared player roster (no changes to scoring layout). */
 .sharedRosterSection{margin:4px 0 26px}.sharedRosterSection .listHeading{margin-bottom:11px}
 .rosterIntro,.rosterActive{border:1px solid #283c44;border-radius:17px;background:#0b1118;padding:16px}
 .rosterIntro p{font-size:13px;color:#aab9c9;line-height:1.55;margin:0 0 14px}
@@ -501,18 +501,33 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .rosterLoading{color:#b4c9d6;font-size:13px;grid-column:1/-1;padding:10px}
 @media(max-width:370px){.rosterCtas{grid-template-columns:1fr}.rosterIntro,.rosterActive{padding:12px}.rosterProfile{padding:8px 6px;gap:6px}.rosterPlayerName{font-size:11px}.rosterAvatar{width:25px;height:25px}.rosterMetrics{gap:5px}.rosterMetric strong{font-size:19px}}
 
+
+/* V0.9.13 — Simple player directory & profile analytics */
+.playerDirectoryHint{font-size:12px;color:#aebed0;line-height:1.4;margin:0;max-width:62%}
+.rosterProfile .rosterShort{flex:0 0 auto;font-size:10px;letter-spacing:.075em;color:#bfffb0;background:#173024;padding:5px 6px;border-radius:6px}
+.profileSubhead{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.profileSubhead p{flex:1;margin:6px 0}.profileNote{margin:4px 0 8px!important}
+.profilePeriod{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:13px 0 5px}
+.profilePeriodBtn{border:1px solid #334450;background:#101b24;color:#acbfd0;border-radius:9px;padding:10px 3px;min-height:42px;font-size:11px;font-weight:800}
+.profilePeriodBtn.active{border-color:#a1f94b;background:#233722;color:#c9ff9a;box-shadow:0 0 0 1px #a1f94b44}
+.profileChartCard{background:#0b131b;border:1px solid #2a3a47;border-radius:14px;padding:13px;margin:12px 0 13px}
+.profileChartHead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.profileChartHead h3{margin:0;font-size:13px;color:#e7f2fc}.profileChartHead span{font-size:10px;color:#9fb2c3}
+.profileGraph{width:100%;min-height:150px}.profileGraph svg{display:block;width:100%;height:auto;max-height:205px;overflow:visible}
+.profileGraphEmpty{font-size:12px;color:#96aabb;display:grid;place-items:center;min-height:135px;text-align:center}
+@media(max-width:370px){.playerDirectoryHint{font-size:11px;max-width:53%}.profilePeriodBtn{font-size:10px}.rosterShort{font-size:9px!important}.profileChartCard{padding:9px}}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.12</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.13</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
-<section class="sharedRosterSection" aria-label="Shared player profiles">
- <div class="listHeading"><h2>👥 Players</h2><span class="small">Shared roster</span></div>
- <div id="rosterEmpty" class="rosterIntro"><p>Save your regular players once and track their games across new sessions. No player accounts needed.</p><div class="rosterCtas"><button id="rosterCreateBtn" class="primary" type="button">＋ Create roster</button><button id="rosterJoinBtn" class="secondary" type="button">Join roster code</button></div></div>
- <div id="rosterActive" class="rosterActive" hidden><div class="rosterTop"><div><strong id="rosterTitle">Shared roster</strong><div class="rosterMeta"><button type="button" id="rosterCopyBtn" class="rosterCodeBtn">🔗 <span id="rosterCodeLabel"></span></button><span id="rosterCount"></span></div></div><button type="button" id="rosterSwitchBtn" class="rosterSwitch">Switch</button></div><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
+<section class="sharedRosterSection" aria-label="Saved player profiles">
+ <div class="listHeading"><h2>👥 Players</h2><span class="small" id="rosterCount">Your players</span></div>
+ <div class="rosterActive" id="rosterActive"><div class="rosterTop"><p class="playerDirectoryHint">Create a player once. Track every linked game thereafter.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Share your player list with another phone">↗ Share players</button></div><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
+ <div id="rosterEmpty" hidden></div>
 </section>
   <div class="listHeading"><h2>Recent sessions</h2><span class="small" id="sessionListStatus" role="status"></span></div>
   <div class="searchWrap"><input id="sessionSearch" type="search" aria-label="Search sessions" placeholder="Search player name or room code" autocomplete="off"></div>
@@ -521,7 +536,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 </section>
 <div class="wrap" id="appShell" hidden>
 <div class="scoreTopbar"><button type="button" class="backHome" id="leaveBtn">← Sessions</button><div class="scoreTopActions"><button type="button" class="headbtn statsButton" id="statsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ Stats</button><button type="button" class="headbtn iconSettings" id="settingsBtn" aria-label="Session settings">⚙ Settings</button><button type="button" class="headbtn highlight" id="settlementBtn">▤ Settlement</button></div></div>
-<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.12</div><h1>NUMBER BALL</h1></div></div></header>
+<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.13</div><h1>NUMBER BALL</h1></div></div></header>
 <div class="roomLine"><div class="roomInfo"><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div><button class="shareIcon" id="shareBtn" type="button" title="Share room link" aria-label="Share room link">↗ Share</button></div>
 <div class="miniStats"><div class="miniStat"><span>Game</span><strong id="gameNo">01</strong></div><div class="miniStat"><span>Foul pool</span><strong class="poolText" id="poolStat">0</strong></div></div>
 <div class="rateStrip" aria-label="Current payout rates"><span>Game <strong id="scoreGameRate">$2</strong></span><span>Bonus <strong id="scoreBonusRate">$1</strong></span><span>Foul <strong id="scoreFoulRate">$1</strong></span></div>
@@ -556,12 +571,16 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
   <p class="formError" id="createError" role="alert" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="createSessionDialog">Cancel</button><button class="primary" id="createBtn" type="submit">Create room</button></div>
 </form></dialog>
 
-<dialog id="rosterDialog" class="setupDialog"><form id="rosterForm"><div class="modalhead"><div><div class="eyebrow">SHARED PLAYERS</div><h2>Create a roster</h2></div><button type="button" class="close" data-close="rosterDialog">✕</button></div><p class="muted">One shared roster for your regular kakis. Anyone with its invite code can view and edit the profiles.</p><label class="field" for="rosterNewName">Roster name</label><input id="rosterNewName" maxlength="50" required placeholder="e.g. Friday Snooker Crew"><p class="formError" id="rosterError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="rosterDialog">Cancel</button><button class="primary" type="submit" id="rosterCreateSubmit">Create roster</button></div></form></dialog>
-<dialog id="rosterJoinDialog" class="joinDialog"><form id="rosterJoinForm"><div class="modalhead"><h2>Join shared roster</h2><button type="button" class="close" data-close="rosterJoinDialog">✕</button></div><p class="muted">Enter the invite code from your group's roster. This is separate from a room code.</p><label class="field" for="rosterJoinCode">10-character roster code</label><input id="rosterJoinCode" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDEFGHIJ" required><p class="formError" id="rosterJoinError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="rosterJoinDialog">Cancel</button><button class="primary" type="submit" id="rosterJoinSubmit">Join roster</button></div></form></dialog>
-<dialog id="rosterSwitchDialog" class="joinDialog"><div class="modalhead"><h2>Switch roster?</h2><button type="button" class="close" data-close="rosterSwitchDialog">✕</button></div><p class="notice">You'll stop viewing this roster on this device. No profiles or room scores will be deleted. Join it again using its code.</p><div class="modalbtns"><button class="secondary" type="button" data-close="rosterSwitchDialog">Cancel</button><button class="primary" type="button" id="rosterConfirmSwitch">Switch roster</button></div></dialog>
-<dialog id="profileAddDialog" class="joinDialog"><form id="profileAddForm"><div class="modalhead"><h2>Add player profile</h2><button type="button" class="close" data-close="profileAddDialog">✕</button></div><p class="muted">A unique name in this roster. Saved players can be selected when creating a session.</p><label class="field" for="profileNewName">Player name</label><input id="profileNewName" maxlength="28" required autocomplete="off" placeholder="e.g. Peter"><p class="formError" id="profileError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileAddDialog">Cancel</button><button class="primary" type="submit" id="profileAddSubmit">Save profile</button></div></form></dialog>
-<dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div><div class="eyebrow">PLAYER PROFILE</div><h2 id="profileDetailName">Player</h2></div><button type="button" class="close" data-close="profileDialog">✕</button></div><p class="muted" id="profileDetailHint">Loading linked sessions…</p><div id="profileLifetime" class="rosterMetrics"></div><div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Based on saved room results, with current scoring rates.</p></div><button type="button" class="rosterRefresh" id="profileReloadBtn">↻ Refresh</button></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Existing rooms aren't linked by matching names automatically. Guest entries stay guest entries. Totals exclude table fees and are not lifetime cash settlements.</p><div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
-
+<dialog id="profileAddDialog" class="joinDialog"><form id="profileAddForm"><div class="modalhead"><h2>Add player</h2><button type="button" class="close" data-close="profileAddDialog">✕</button></div><p class="muted">Give them a name. A permanent ID and a short 3-letter tag are created automatically.</p><label class="field" for="profileNewName">Player name</label><input id="profileNewName" maxlength="28" required autocomplete="off" placeholder="e.g. Peter"><p class="formError" id="profileError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileAddDialog">Cancel</button><button class="primary" type="submit" id="profileAddSubmit">Add player</button></div></form></dialog>
+<dialog id="profileEditDialog" class="joinDialog"><form id="profileEditForm"><div class="modalhead"><div><div class="eyebrow">EDIT PROFILE</div><h2>Edit player</h2></div><button type="button" class="close" data-close="profileEditDialog">✕</button></div><label class="field" for="profileEditName">Player name</label><input id="profileEditName" maxlength="28" required autocomplete="off"><label class="field" for="profileEditNote">Note (optional)</label><input id="profileEditNote" maxlength="100" autocomplete="off" placeholder="A little about this player"><p class="rosterNote">Renaming a profile does not alter its permanent ID or overwrite names in past game records.</p><p class="formError" id="profileEditError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileEditDialog">Cancel</button><button class="primary" type="submit" id="profileEditSubmit">Save profile</button></div></form></dialog>
+<dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div><div class="eyebrow">PLAYER PROFILE <span id="profileShortCode"></span></div><h2 id="profileDetailName">Player</h2></div><button type="button" class="close" data-close="profileDialog">✕</button></div>
+<div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div>
+<p class="muted profileNote" id="profileNote" hidden></p>
+<div class="profilePeriod" role="group" aria-label="Player statistics date range"><button type="button" class="profilePeriodBtn active" data-profile-period="all">All</button><button type="button" class="profilePeriodBtn" data-profile-period="today">Today</button><button type="button" class="profilePeriodBtn" data-profile-period="week">This week</button><button type="button" class="profilePeriodBtn" data-profile-period="month">This month</button></div>
+<div id="profileLifetime" class="rosterMetrics"></div>
+<div class="profileChartCard"><div class="profileChartHead"><h3>🎱 Game record</h3><span>Wins vs losses</span></div><div id="profileWinGraph" class="profileGraph" role="img" aria-label="Games won and lost chart"></div></div>
+<div class="profileChartCard"><div class="profileChartHead"><h3>📈 Net winnings trend</h3><span>Game + bonus + adjustments only</span></div><div id="profileNetGraph" class="profileGraph" role="img" aria-label="Net winnings over time chart"></div></div>
+<div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Linked game results; table fees excluded.</p></div><button type="button" class="rosterRefresh" id="profileReloadBtn">↻ Refresh</button></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Win rate = games won ÷ completed games played. Filters use this device’s local time. Older unlinked sessions won't appear automatically.</p><div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
 <dialog id="joinSessionDialog" class="joinDialog"><form id="joinForm" novalidate><div class="modalhead"><div><div class="eyebrow">EXISTING SESSION</div><h2>Join a table</h2></div><button type="button" class="close" data-close="joinSessionDialog" aria-label="Close">✕</button></div>
 <p class="muted">Enter a six-character room code. Older eight-character codes still work.</p><label class="field" for="joinCode">Room code</label><input id="joinCode" type="text" maxlength="8" minlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required>
 <p class="formError" id="joinError" role="alert" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="joinSessionDialog">Cancel</button><button class="primary" id="joinBtn" type="submit">Join room</button></div></form></dialog>
@@ -607,6 +626,6 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=0.9.12" defer></script>
+<script src="./app.js?v=0.9.13" defer></script>
 </body>
 </html>

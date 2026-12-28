@@ -50,7 +50,7 @@ function populateNewNames(){
   if(chosen)input.value=chosen.name;
   else{input.value='';input.focus();}
  });
- $('newRosterHint').textContent=profiles.length?`Linked to ${rosterState.name}: choose saved profiles, or enter guests.`:'Create or join a shared roster on the main page to reuse players across sessions.';
+ $('newRosterHint').textContent=profiles.length?'Choose a saved player or enter a guest.':'Saved players will appear here. You can also type guest names.';
 }
 function openCreateDialog(){
  $('newPlayerCount').value='2';$('newNameFields').innerHTML='';populateNewNames();
@@ -141,143 +141,179 @@ async function joinFromInput(raw){
  }catch(e){if(!$('joinSessionDialog').open)openJoinDialog(code);$('joinError').textContent=firebaseError(e);$('joinError').hidden=false;notify('Could not join room');console.warn(e)}
  finally{setBusy(false)}
 }
-// V0.9.12 — shared roster, deliberately separate from room transport.
-// Roster invite codes act as shared access secrets: keep them within your group.
-// Profiles track rooms through a roster-private index, not a cached wallet balance.
+// V0.9.13 — Player profiles, with an invisible per-group Firebase directory.
+// A 10-character secret remains as the actual access capability. A short 3-letter
+// player tag is for recognition only; never use it to authorise database access.
 const ROSTER_STORE_KEY='sg_numberball_v0912_shared_roster';
 const rosterState={code:null,name:'',profiles:[],sessions:{},unsubscribe:null,loading:false};
 const rosterAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const validRosterCode=code=>/^[A-HJ-NP-Z2-9]{10}$/.test(code);
 const validProfileId=id=>typeof id==='string'&&/^prof-[a-z0-9-]{10,80}$/.test(id);
-const safeRosterName=n=>String(n||'Number Ball Crew').trim().slice(0,50);
+const safeRosterName=n=>String(n||'Players').trim().slice(0,50);
 function rosterCodeInput(s){return String(s||'').toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,'').slice(0,10)}
 function generateRosterCode(){const a=new Uint32Array(10);crypto.getRandomValues(a);return Array.from(a,x=>rosterAlphabet[x%rosterAlphabet.length]).join('');}
-function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,createdAt:Number(p.createdAt)||0})).sort((a,b)=>a.name.localeCompare(b.name));}
+function stableShortCode(id){let h=2166136261;for(const ch of String(id))h=Math.imul(h^ch.charCodeAt(0),16777619);let n=(h>>>0)%17576;return String.fromCharCode(65+Math.floor(n/676)%26,65+Math.floor(n/26)%26,65+n%26);}
+function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,createdAt:Number(p.createdAt)||0,note:String(p.note||'').slice(0,100),shortCode:/^[A-Z]{3}$/.test(p.shortCode||'')?p.shortCode:null})).sort((a,b)=>a.name.localeCompare(b.name));}
+// Resolve legacy short-tag collisions locally; the full profile ID is immutable.
+function shortTags(){const used=new Set(), tags={};for(const p of [...rosterState.profiles].sort((a,b)=>a.id.localeCompare(b.id))){let n=stableShortCode(p.id);if(p.shortCode&&!used.has(p.shortCode))n=p.shortCode;let k=0;while(used.has(n)&&k<17576){const h=(n.charCodeAt(0)-65)*676+(n.charCodeAt(1)-65)*26+n.charCodeAt(2)-65+1;const v=h%17576;n=String.fromCharCode(65+Math.floor(v/676)%26,65+Math.floor(v/26)%26,65+v%26);k++;}used.add(n);tags[p.id]=n;}return tags;}
 function renderRoster(){
- const has=!!rosterState.code;
- $('rosterEmpty').hidden=has;$('rosterActive').hidden=!has;
- if(!has)return;
- $('rosterTitle').textContent=rosterState.name||'Shared roster';
- $('rosterCodeLabel').textContent=rosterState.code;
- $('rosterCount').textContent=`${rosterState.profiles.length} player${rosterState.profiles.length===1?'':'s'}`;
- $('rosterPlayers').innerHTML=rosterState.profiles.length?rosterState.profiles.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml(p.name.charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.name)}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No profiles yet. Add your regular players once and reuse them in new sessions.</p>';
+ const tags=shortTags();
+ $('rosterCount').textContent=rosterState.code?`${rosterState.profiles.length} saved`:'Add your first player';
+ $('rosterActive').hidden=false;$('rosterEmpty').hidden=true;
+ $('rosterShareBtn').disabled=!rosterState.code;
+ $('rosterPlayers').innerHTML=rosterState.profiles.length?rosterState.profiles.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml(p.name.charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.name)}</span><span class="rosterShort">${tags[p.id]}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No players yet. Tap <b>Add player</b> to begin.</p>';
  if($('createSessionDialog').open)populateNewNames();
 }
-function closeActiveRoster(){if(rosterState.unsubscribe){rosterState.unsubscribe();rosterState.unsubscribe=null;}
- rosterState.code=null;rosterState.name='';rosterState.profiles=[];rosterState.sessions={};renderRoster();}
+function closeActiveRoster(){if(rosterState.unsubscribe){rosterState.unsubscribe();rosterState.unsubscribe=null;}rosterState.code=null;rosterState.name='';rosterState.profiles=[];rosterState.sessions={};renderRoster();}
 async function activateRoster(code){
  const fb=await ensureFirebase();const path=fb.dbAPI.ref(fb.db,'rosters/'+code);
- const snap=await fb.dbAPI.get(path);if(!snap.exists())throw Error('Roster not found. Check the 10-character invite code.');
+ const snap=await fb.dbAPI.get(path);if(!snap.exists())throw Error('Player list not found. Ask for a fresh share link.');
  closeActiveRoster();rosterState.code=code;rosterState.loading=true;
- rosterState.name=safeRosterName(snap.val().name);rosterState.profiles=rosterProfiles(snap.val().profiles);
- rosterState.sessions=snap.val().sessions||{};
+ rosterState.name=safeRosterName(snap.val().name);rosterState.profiles=rosterProfiles(snap.val().profiles);rosterState.sessions=snap.val().sessions||{};
  localStorage.setItem(ROSTER_STORE_KEY,code);renderRoster();
  rosterState.unsubscribe=fb.dbAPI.onValue(path,s=>{
   if(rosterState.code!==code)return;
-  if(!s.exists()){closeActiveRoster();localStorage.removeItem(ROSTER_STORE_KEY);notify('Roster unavailable');return;}
-  const v=s.val();rosterState.name=safeRosterName(v.name);rosterState.profiles=rosterProfiles(v.profiles);rosterState.sessions=v.sessions||{};rosterState.loading=false;
-  renderRoster();
- },e=>{rosterState.loading=false;notify('Roster sync issue: '+firebaseError(e));});
+  if(!s.exists()){closeActiveRoster();localStorage.removeItem(ROSTER_STORE_KEY);notify('Player list unavailable');return;}
+  const v=s.val();rosterState.name=safeRosterName(v.name);rosterState.profiles=rosterProfiles(v.profiles);rosterState.sessions=v.sessions||{};rosterState.loading=false;renderRoster();
+ },e=>{rosterState.loading=false;notify('Player sync issue: '+firebaseError(e));});
 }
-async function initSavedRoster(){let code=rosterCodeInput(localStorage.getItem(ROSTER_STORE_KEY));if(!validRosterCode(code))return;
- try{await activateRoster(code);}catch(e){console.warn('Saved roster could not be opened',e);closeActiveRoster();notify('Could not load saved roster. Join again from Players.');}}
-async function saveNewRoster(){
- const name=safeRosterName($('rosterNewName').value);if(!name)return;
+async function initSavedRoster(){
+ const url=new URL(location.href),linkCode=rosterCodeInput(url.searchParams.get('players'));
+ if(url.searchParams.has('players')&&(location.protocol==='https:'||location.protocol==='http:')){url.searchParams.delete('players');history.replaceState(null,'',url.pathname+url.search+url.hash);}
+ const code=validRosterCode(linkCode)?linkCode:rosterCodeInput(localStorage.getItem(ROSTER_STORE_KEY));
+ if(!validRosterCode(code))return;
+ try{await activateRoster(code);if(validRosterCode(linkCode))notify('Shared players loaded');}
+ catch(e){console.warn('Player list could not be opened',e);closeActiveRoster();if(validRosterCode(linkCode))notify('Invalid player link or Firebase rules');else notify('Could not load your players. Use a shared player link.');}
+}
+async function ensurePlayerDirectory(){
+ if(rosterState.code)return;
  const fb=await ensureFirebase();
  for(let i=0;i<5;i++){
   const code=generateRosterCode();
-  try{await fb.dbAPI.set(fb.dbAPI.ref(fb.db,'rosters/'+code),{createdBy:session.uid,createdAt:Date.now(),name});await activateRoster(code);return;}
+  try{await fb.dbAPI.set(fb.dbAPI.ref(fb.db,'rosters/'+code),{createdBy:session.uid,createdAt:Date.now(),name:'Players'});await activateRoster(code);return;}
   catch(e){if(/permission.denied/i.test(String(e?.message||e))&&i<4)continue;throw e;}
  }
- throw Error('Could not create a new roster. Try again.');
+ throw Error('Could not create player directory.');
 }
+function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));for(let i=0;i<300;i++){const bytes=new Uint32Array(3);crypto.getRandomValues(bytes);const code=Array.from(bytes,x=>String.fromCharCode(65+x%26)).join('');if(!used.has(code))return code;}throw Error('Could not allocate player tag');}
+let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
 function setupRoster(){
  renderRoster();
- $('rosterCreateBtn').onclick=()=>{$('rosterNewName').value='My Number Ball Crew';$('rosterError').hidden=true;$('rosterDialog').showModal();};
- $('rosterJoinBtn').onclick=()=>{$('rosterJoinCode').value='';$('rosterJoinError').hidden=true;$('rosterJoinDialog').showModal();};
- $('rosterSwitchBtn').onclick=()=>{$('rosterSwitchDialog').showModal();};
- $('rosterConfirmSwitch').onclick=()=>{closeActiveRoster();localStorage.removeItem(ROSTER_STORE_KEY);$('rosterSwitchDialog').close();};
- $('rosterCopyBtn').onclick=()=>copyText(rosterState.code||'','Roster invite code copied');
- $('rosterJoinCode').oninput=e=>{e.target.value=rosterCodeInput(e.target.value)};
- $('rosterForm').onsubmit=async e=>{
-  e.preventDefault();$('rosterError').hidden=true;const b=$('rosterCreateSubmit');b.disabled=true;
-  try{await saveNewRoster();$('rosterDialog').close();notify('Shared roster created');}
-  catch(err){$('rosterError').textContent=firebaseError(err);$('rosterError').hidden=false;console.warn(err)}finally{b.disabled=false;}
- };
- $('rosterJoinForm').onsubmit=async e=>{
-  e.preventDefault();$('rosterJoinError').hidden=true;
-  const code=rosterCodeInput($('rosterJoinCode').value);
-  if(!validRosterCode(code)){$('rosterJoinError').textContent='Enter the 10-character roster code.';$('rosterJoinError').hidden=false;return;}
-  const b=$('rosterJoinSubmit');b.disabled=true;
-  try{await activateRoster(code);$('rosterJoinDialog').close();notify('Shared roster joined');}
-  catch(err){$('rosterJoinError').textContent=firebaseError(err);$('rosterJoinError').hidden=false;console.warn(err)}finally{b.disabled=false;}
- };
  $('rosterAddBtn').onclick=()=>{$('profileNewName').value='';$('profileError').hidden=true;$('profileAddDialog').showModal();};
+ $('rosterShareBtn').onclick=async()=>{
+  if(!rosterState.code)return;
+  const url=new URL(location.href);url.searchParams.delete('room');url.searchParams.set('players',rosterState.code);url.hash='';
+  try{if(navigator.share){await navigator.share({title:'Number Ball Players',text:'Open my shared player list',url:url.href});return;}}catch(e){if(e?.name==='AbortError')return;}
+  await copyText(url.href,'Player link copied');
+ };
  $('profileAddForm').onsubmit=async e=>{
   e.preventDefault();const n=$('profileNewName').value.trim();
   if(!n||n.length>28){$('profileError').textContent='Enter a player name of up to 28 characters.';$('profileError').hidden=false;return;}
-  if(rosterState.profiles.some(p=>p.name.toLowerCase()===n.toLowerCase())){$('profileError').textContent='This roster already has a player with that name.';$('profileError').hidden=false;return;}
+  if(rosterState.profiles.some(p=>p.name.toLowerCase()===n.toLowerCase())){$('profileError').textContent='That player name already exists.';$('profileError').hidden=false;return;}
   const b=$('profileAddSubmit');b.disabled=true;$('profileError').hidden=true;
   try{
-   const fb=await ensureFirebase();const code=rosterState.code;if(!code)throw Error('Join a roster first.');
-   const id='prof-'+generateId();
-   await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`rosters/${code}/profiles/${id}`),{name:n,createdAt:Date.now()});
-   $('profileAddDialog').close();notify(n+' added to roster');
+   await ensurePlayerDirectory();const fb=await ensureFirebase();const id='prof-'+generateId();const shortCode=createThreeLetterTag();
+   await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`rosters/${rosterState.code}/profiles/${id}`),{name:n,createdAt:Date.now(),shortCode});
+   $('profileAddDialog').close();notify(n+' added');
   }catch(err){$('profileError').textContent=firebaseError(err);$('profileError').hidden=false;console.warn(err)}finally{b.disabled=false;}
  };
  $('rosterPlayers').onclick=e=>{const btn=e.target.closest('[data-profile-open]');if(btn)openPlayerProfile(btn.dataset.profileOpen);};
  $('profileReloadBtn').onclick=()=>openPlayerProfile(profileDetailId);
+ $('profileEditBtn').onclick=()=>{const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;$('profileEditName').value=p.name;$('profileEditNote').value=p.note||'';$('profileEditError').hidden=true;$('profileEditDialog').showModal();};
+ $('profileEditForm').onsubmit=async e=>{
+  e.preventDefault();const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;
+  const n=$('profileEditName').value.trim(), note=$('profileEditNote').value.trim();
+  if(!n||n.length>28){$('profileEditError').textContent='Enter a name of up to 28 characters.';$('profileEditError').hidden=false;return;}
+  if(rosterState.profiles.some(q=>q.id!==p.id&&q.name.toLowerCase()===n.toLowerCase())){$('profileEditError').textContent='This name is already used by another player.';$('profileEditError').hidden=false;return;}
+  const b=$('profileEditSubmit');b.disabled=true;$('profileEditError').hidden=true;
+  try{const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db,`rosters/${rosterState.code}/profiles/${p.id}`),{name:n,note});$('profileEditDialog').close();$('profileDetailName').textContent=n;$('profileNote').textContent=note;$('profileNote').hidden=!note;notify('Profile updated');}
+  catch(err){$('profileEditError').textContent=firebaseError(err);$('profileEditError').hidden=false;}finally{b.disabled=false;}
+ };
+ document.querySelectorAll('[data-profile-period]').forEach(b=>b.onclick=()=>{
+  profilePeriod=b.dataset.profilePeriod;renderPlayerAnalytics();
+ });
 }
-let profileDetailId=null,profileReadToken=0;
-function profileHistoryTotals(profileId,roomData){
+function periodStart(period,now=new Date()){
+ const d=new Date(now);d.setHours(0,0,0,0);
+ if(period==='today')return d.getTime();
+ if(period==='week'){const weekday=(d.getDay()+6)%7;d.setDate(d.getDate()-weekday);return d.getTime();}
+ if(period==='month'){d.setDate(1);return d.getTime();}
+ return -Infinity;
+}
+function profileHistoryTotals(profileId,roomData,createdAt=0){
  const players=Array.isArray(roomData.players)?roomData.players:Object.values(roomData.players||{});
  const player=players.find(p=>p.profileId===profileId);if(!player)return null;
  const rates={bonus:Number(roomData.rates?.bonus??1),game:Number(roomData.rates?.game??2),foul:Number(roomData.rates?.foul??1)};
  const events=Array.isArray(roomData.events)?roomData.events:Object.values(roomData.events||{});
- const stats={games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,net:0,foulCost:0};
- const index=players.length;
+ const records=[];
  for(const e of events){
+  if(!e||!['game','bonus','foul','manual'].includes(e.kind))continue;
   const v=valuedEvent(e,rates,players);
-  stats.net+=Number(v.deltas?.[player.id]||0);
-  if(e.kind==='game'){stats.games++;if(e.actor===player.id)stats.won++;}
-  if(e.kind==='bonus'&&e.actor===player.id)stats.bonuses++;
-  if(e.kind==='foul'&&e.actor===player.id){stats.fouls+=Number(e.quantity)||0;stats.foulCost+=v.poolDelta;}
-  if(index>2&&(e.kind==='game'||e.kind==='bonus')&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]===player.id&&e.actor!==player.id){
-   if(e.kind==='game')stats.baoGame++;else stats.baoBonus++;
-  }
+  const rawTs=Date.parse(e.time||'');const ts=Number.isFinite(rawTs)?rawTs:Number(createdAt)||Date.now();
+  const won=e.kind==='game'&&e.actor===player.id;
+  const bao=players.length>2&&(e.kind==='game'||e.kind==='bonus')&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]===player.id&&e.actor!==player.id;
+  records.push({ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,baoGame:bao&&e.kind==='game'?1:0,baoBonus:bao&&e.kind==='bonus'?1:0,net:Number(v.deltas?.[player.id]||0),foulCost:e.kind==='foul'&&e.actor===player.id?Number(v.poolDelta)||0:0});
  }
- return {player,stats};
+ return {player,records};
+}
+const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,net:0,foulCost:0});
+function sumProfileRecords(records){const stats=emptyProfileStats();for(const r of records)for(const k of Object.keys(stats))stats[k]+=Number(r[k]||0);return stats;}
+function bucketFor(ts){const d=new Date(ts);const dd=String(d.getDate()).padStart(2,'0'),mm=String(d.getMonth()+1).padStart(2,'0');
+ if(profilePeriod==='all')return {key:`${d.getFullYear()}-${mm}`,label:`${mm}/${String(d.getFullYear()).slice(-2)}`};
+ if(profilePeriod==='today')return {key:`${d.getFullYear()}-${mm}-${dd} ${String(d.getHours()).padStart(2,'0')}`,label:`${String(d.getHours()).padStart(2,'0')}:00`};
+ return {key:`${d.getFullYear()}-${mm}-${dd}`,label:`${dd}/${mm}`};
+}
+function profileBuckets(records){const groups=new Map();for(const r of records.sort((a,b)=>a.ts-b.ts)){
+ const {key,label}=bucketFor(r.ts);if(!groups.has(key))groups.set(key,{key,label,wins:0,losses:0,net:0});const item=groups.get(key);item.wins+=r.won;item.losses+=r.games-r.won;item.net+=r.net;
+ }return Array.from(groups.values()).slice(-8);
+}
+function graphWinLoss(bins){
+ const withGames=bins.filter(x=>x.wins+x.losses);if(!withGames.length)return '<div class="profileGraphEmpty">No completed games in this period yet.</div>';
+ const max=Math.max(1,...withGames.map(x=>x.wins+x.losses)),n=withGames.length,gap=560/n,w=Math.min(39,gap*.26),base=142,scale=110/max;
+ const bars=withGames.map((b,i)=>{const x=(i+.5)*gap;const win=b.wins*scale,lose=b.losses*scale;return `<rect x="${(x-w-3).toFixed(2)}" y="${(base-win).toFixed(2)}" width="${w.toFixed(2)}" height="${win.toFixed(2)}" rx="3" fill="#b89aff"><title>${b.label}: ${b.wins} won</title></rect><rect x="${(x+3).toFixed(2)}" y="${(base-lose).toFixed(2)}" width="${w.toFixed(2)}" height="${lose.toFixed(2)}" rx="3" fill="#56667b"><title>${b.label}: ${b.losses} lost</title></rect><text x="${x.toFixed(2)}" y="164" text-anchor="middle" fill="#9eafbf" font-size="10">${b.label}</text>`;}).join('');
+ return `<svg viewBox="0 0 560 178" role="img" aria-label="Games won in purple and games lost in grey across ${n} periods"><line x1="0" y1="142" x2="560" y2="142" stroke="#334451" stroke-width="1"/>${bars}</svg><div style="display:flex;gap:12px;justify-content:center;font-size:10px;color:#abc0d0"><span style="color:#b89aff">■ Wins</span><span style="color:#8a98ab">■ Losses</span></div>`;
+}
+function graphNet(bins){
+ if(!bins.length)return '<div class="profileGraphEmpty">No results in this period yet.</div>';
+ let cumulative=0;const points=bins.map(b=>({label:b.label,y:(cumulative+=b.net)}));const values=[0,...points.map(p=>p.y)];let min=Math.min(...values),max=Math.max(...values);if(max===min){max+=1;min-=1;}const range=max-min;
+ const xAt=i=>34+(points.length===1?245:i*490/(points.length-1)),yAt=y=>134-(y-min)/range*101;
+ const path='M '+points.map((p,i)=>`${xAt(i).toFixed(1)} ${yAt(p.y).toFixed(1)}`).join(' L ');
+ const zeroY=yAt(0),dots=points.map((p,i)=>`<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.y).toFixed(1)}" r="4" fill="#a1f94b"><title>${p.label}: ${signed(p.y)}</title></circle><text x="${xAt(i).toFixed(1)}" y="163" text-anchor="middle" fill="#9eafbf" font-size="10">${p.label}</text>`).join('');
+ return `<svg viewBox="0 0 560 175" role="img" aria-label="Cumulative game and bonus net earnings trend"><line x1="28" x2="534" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="#435462" stroke-dasharray="4 4"/><path d="${path}" fill="none" stroke="#a1f94b" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="4" y="${Math.max(13,yAt(max)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(max)}</text><text x="4" y="${Math.min(134,yAt(min)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(min)}</text></svg>`;
+}
+function renderPlayerAnalytics(){
+ document.querySelectorAll('[data-profile-period]').forEach(b=>{const active=b.dataset.profilePeriod===profilePeriod;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+ const from=periodStart(profilePeriod),now=Date.now();
+ const rooms=profileRoomCache.map(r=>({...r,filtered:r.records.filter(x=>x.ts>=from&&x.ts<=now)})).filter(r=>r.filtered.length||(profilePeriod==='all'));
+ const records=rooms.flatMap(r=>r.filtered).sort((a,b)=>a.ts-b.ts);
+ const total=sumProfileRecords(records);const rate=total.games?Math.round(total.won/total.games*100):0;
+ const items=[['Win rate',`${rate}%`],['Sessions',rooms.length],['Games',total.games],['Wins',total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bao given',total.baoGame+total.baoBonus],['Game net',signed(total.net)],['Foul fees',cash(total.foulCost)]];
+ $('profileLifetime').innerHTML=items.map(([label,value])=>`<div class="rosterMetric"><span>${label}</span><strong>${value}</strong></div>`).join('');
+ const bins=profileBuckets(records);$('profileWinGraph').innerHTML=graphWinLoss(bins);$('profileNetGraph').innerHTML=graphNet(bins);
+ $('profileSessionHistory').innerHTML=rooms.length?rooms.sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const t=sumProfileRecords(r.filtered);const d=new Date(r.createdAt);return `<div class="rosterHistoryRow"><div><b>${escapeHtml(r.room)}</b><small>${d.toLocaleDateString('en-SG')} · ${t.won}/${t.games} wins · ${t.bonuses} bonus · ${t.fouls} fouls</small></div><strong class="${t.net<0?'minus':''}">${signed(t.net)}</strong></div>`;}).join(''):'<p class="rosterNoPlayers">No linked games in this period.</p>';
 }
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
- profileDetailId=profileId;
- $('profileDetailName').textContent=p.name;
- $('profileDetailHint').textContent='Lifetime statistics from linked sessions';
- $('profileLifetime').innerHTML='<div class="rosterLoading">Loading sessions…</div>';
- $('profileSessionHistory').innerHTML='';
+ profileDetailId=profileId;profilePeriod='all';
+ $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
+ $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
+ $('profileDetailHint').textContent='Results from linked sessions';
+ $('profileLifetime').innerHTML='<div class="rosterLoading">Loading session history…</div>';
+ $('profileWinGraph').innerHTML='';$('profileNetGraph').innerHTML='';$('profileSessionHistory').innerHTML='';
  if(!$('profileDialog').open)$('profileDialog').showModal();
  const token=++profileReadToken,code=rosterState.code;
  const entries=Object.entries(rosterState.sessions).filter(([room,meta])=>validRoomCode(room)&&meta?.participants?.[profileId]).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0)).slice(0,100);
- let rooms=[];let errors=0;
- try{
-  const fb=await ensureFirebase();
-  for(let i=0;i<entries.length;i+=10){
-   const batch=await Promise.all(entries.slice(i,i+10).map(async([room,meta])=>{
-    try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room+'/data'));
-     if(!snap.exists())return null;
-     const t=profileHistoryTotals(profileId,snap.val());return t?{room,createdAt:meta.createdAt||0,...t}:null;
-    }catch(e){errors++;return null;}
-   }));rooms.push(...batch.filter(Boolean));
-   if(token!==profileReadToken||code!==rosterState.code)return;
-  }
- }catch(e){errors++;}
+ let rooms=[],errors=0;
+ try{const fb=await ensureFirebase();for(let i=0;i<entries.length;i+=10){
+  const batch=await Promise.all(entries.slice(i,i+10).map(async([room,meta])=>{
+   try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room+'/data'));if(!snap.exists())return null;const t=profileHistoryTotals(profileId,snap.val(),meta.createdAt);return t?{room,createdAt:Number(meta.createdAt)||0,...t}:null;}
+   catch(e){errors++;return null;}
+  }));rooms.push(...batch.filter(Boolean));if(token!==profileReadToken||code!==rosterState.code)return;
+ }}catch(e){errors++;}
  if(token!==profileReadToken||code!==rosterState.code)return;
- const total={games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,net:0,foulCost:0};
- rooms.forEach(r=>Object.keys(total).forEach(k=>total[k]+=r.stats[k]));
- const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bao given',total.baoGame+total.baoBonus]];
- $('profileLifetime').innerHTML=items.map(([label,value])=>`<div class="rosterMetric"><span>${label}</span><strong>${value}</strong></div>`).join('')+`<p class="rosterNote">Game/bonus net: <b>${signed(total.net)}</b> · Foul contributions: <b>${cash(total.foulCost)}</b></p>`;
- $('profileSessionHistory').innerHTML=rooms.length?rooms.map(r=>`<div class="rosterHistoryRow"><div><b>${escapeHtml(r.room)}</b><small>${new Date(r.createdAt).toLocaleDateString('en-SG')} · ${r.stats.games} games · ${r.stats.won} wins · ${r.stats.bonuses} bonuses · ${r.stats.fouls} fouls</small></div><strong class="${r.stats.net<0?'minus':''}">${signed(r.stats.net)}</strong></div>`).join(''):'<p class="rosterNoPlayers">No linked sessions yet. Select this player in a new session to start tracking.</p>';
- $('profileDetailHint').textContent=errors?`${errors} session(s) could not be loaded. Try refreshing.`:`Showing ${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' (latest 100 only)':''} · Live totals at time of opening`;
+ profileRoomCache=rooms;
+ $('profileDetailHint').textContent=errors?`${errors} session(s) unavailable. Try Refresh.`:`${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' · latest 100':''}`;
+ renderPlayerAnalytics();
 }
 
 // Compare event histories per active room. We deliberately ignore the first live
