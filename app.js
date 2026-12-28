@@ -144,7 +144,7 @@ async function joinFromInput(raw){
 // only nicknames and notes can be edited by ordinary signed-in (anonymous) visitors.
 // Anonymous sign-in does not authenticate a real-world person: this is a small-group convenience feature.
 const ROSTER_STORE_KEY='sg_numberball_v0912_shared_roster';
-const rosterState={code:null,name:'Players',profiles:[],sessions:{},unsubscribe:null,loading:false};
+const rosterState={code:null,name:'Players',profiles:[],sessions:{},unsubscribe:null,loading:false,expanded:false};
 const validProfileId=id=>typeof id==='string'&&/^prof-[a-z0-9-]{10,80}$/.test(id);
 function stableShortCode(id){let h=2166136261;for(const ch of String(id))h=Math.imul(h^ch.charCodeAt(0),16777619);let n=(h>>>0)%17576;return String.fromCharCode(65+Math.floor(n/676)%26,65+Math.floor(n/26)%26,65+n%26);}
 function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,nickname:String(p.nickname||'').slice(0,28),createdAt:Number(p.createdAt)||0,note:String(p.note||'').slice(0,100),shortCode:/^[A-Z]{3}$/.test(p.shortCode||'')?p.shortCode:null})).sort((a,b)=>(a.nickname||a.name).localeCompare(b.nickname||b.name));}
@@ -153,8 +153,12 @@ function shortTags(){const used=new Set(), tags={};for(const p of [...rosterStat
 function renderRoster(){
  const tags=shortTags(),term=($('rosterSearch')?.value||'').trim().toLowerCase();
  const visible=rosterState.profiles.filter(p=>!term||p.name.toLowerCase().includes(term)||(p.nickname||'').toLowerCase().includes(term)||(tags[p.id]||'').toLowerCase().includes(term));
- $('rosterCount').textContent=rosterState.loading?'Loading…':`${visible.length} of ${rosterState.profiles.length} players`;
- $('rosterActive').hidden=false;$('rosterEmpty').hidden=true;$('rosterShareBtn').disabled=rosterState.loading;
+ $('rosterCount').textContent=rosterState.loading?'Loading…':`${rosterState.profiles.length} profile${rosterState.profiles.length===1?'':'s'}`;
+ $('rosterActive').hidden=!rosterState.expanded;
+ $('rosterToggleBtn').setAttribute('aria-expanded',String(rosterState.expanded));
+ $('rosterToggleBtn').innerHTML=rosterState.expanded?'Hide players <span aria-hidden="true">⌄</span>':'Browse players <span aria-hidden="true">⌄</span>';
+ $('rosterToggleBtn').closest('.sharedRosterSection').classList.toggle('is-open',rosterState.expanded);
+ $('rosterEmpty').hidden=true;$('rosterShareBtn').disabled=rosterState.loading;
  $('rosterPlayers').innerHTML=visible.length?visible.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml((p.nickname||p.name).charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.nickname||p.name)}${p.nickname?`<small class="registeredName">${escapeHtml(p.name)}</small>`:''}</span><span class="rosterShort">${tags[p.id]}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No shared profiles yet. Tap <b>Add player</b> to begin. If you had older players, import them once via Admin.</p>';
  if($('createSessionDialog').open)populateNewNames();
 }
@@ -166,7 +170,7 @@ async function initSavedRoster(){
  rosterState.code='GLOBAL';rosterState.loading=true;renderRoster();
  try{
   const fb=await ensureFirebase();
-  const unProfiles=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'players'),snap=>{rosterState.profiles=rosterProfiles(snap.val());rosterState.loading=false;renderRoster();},e=>{rosterState.loading=false;notify('Shared players unavailable: '+firebaseError(e));renderRoster();});
+  const unProfiles=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'players'),snap=>{rosterState.profiles=rosterProfiles(snap.val());rosterState.loading=false;renderRoster();if(!$('appShell').hidden)render();},e=>{rosterState.loading=false;notify('Shared players unavailable: '+firebaseError(e));renderRoster();});
   rosterState.unsubscribe=()=>{unProfiles()};
  }catch(e){rosterState.loading=false;notify('Could not load shared players: '+firebaseError(e));renderRoster();}
 }
@@ -175,6 +179,7 @@ function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));f
 let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
 function setupRoster(){
  renderRoster();
+ $('rosterToggleBtn').onclick=()=>{rosterState.expanded=!rosterState.expanded;renderRoster();};
  $('rosterSearch').oninput=renderRoster;
  $('rosterAddBtn').onclick=()=>{$('profileNewName').value='';$('profileError').hidden=true;$('profileAddDialog').showModal();};
  $('rosterShareBtn').onclick=async()=>{try{const fb=await ensureFirebase();const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'players'));rosterState.profiles=rosterProfiles(snap.val());renderRoster();notify('Players refreshed');}catch(e){notify(firebaseError(e))}};
@@ -525,6 +530,13 @@ const fmt=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('en-SG',{maximumFractionD
 const signed=n=>(n>0?'+':'')+fmt(n);
 const cash=n=>(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-SG',{maximumFractionDigits:0});
 const name=id=>state.players.find(p=>p.id===id)?.name||'Unknown';
+// Read-only labels; never change the room's stored player name, profile ID or event owner.
+function scoreboardPlayerLabel(player){
+ const profile=player?.profileId?rosterState.profiles.find(p=>p.id===player.profileId):null;
+ if(!profile)return {primary:player?.name||'Unknown',secondary:''};
+ const registered=String(profile.name||player.name||'').trim(),nickname=String(profile.nickname||'').trim();
+ return {primary:nickname||registered||player.name,secondary:nickname&&nickname.toLocaleLowerCase()!==registered.toLocaleLowerCase()?registered:''};
+} 
 const gameNo=()=>1+state.events.filter(e=>e.kind==='game').length;
 const validInt=(n,min=0,max=10000)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const zero=()=>Object.fromEntries(state.players.map(p=>[p.id,0]));
@@ -689,8 +701,8 @@ function render(){
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
  const actionHint=state.players.length===2?'1-to-1 payout':'All / Bao';$('bonusActionHint').textContent=actionHint;$('gameActionHint').textContent=actionHint;
  if($('orderDialog').open)renderOrderDraft();
- const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}$('gameNo').textContent=String(gameNo()).padStart(2,'0');$('poolStat').textContent=fmt(t.pool);$('undoBtn').disabled=!state.events.length;$('selectedBadge').textContent=name(state.selected);
- $('players').innerHTML=state.players.map(p=>`<button type="button" class="player ${p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-pressed="${p.id===state.selected}"><div class="phead"><span class="avatar">${escapeHtml(p.name[0]?.toUpperCase()||'P')}</span><span class="indicator">${p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(p.name)}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`).join('');
+ const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}$('gameNo').textContent=String(gameNo()).padStart(2,'0');$('poolStat').textContent=fmt(t.pool);$('undoBtn').disabled=!state.events.length;$('selectedBadge').textContent=scoreboardPlayerLabel(state.players.find(p=>p.id===state.selected)).primary;
+ $('players').innerHTML=state.players.map(p=>{const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}"><div class="phead"><span class="avatar">${escapeHtml(label.primary[0]?.toUpperCase()||'P')}</span><span class="indicator">${p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
  $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{state.selected=b.dataset.player;save();render()});
  
  const events=state.events.slice().reverse().slice(0,12);

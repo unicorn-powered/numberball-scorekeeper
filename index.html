@@ -422,7 +422,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .reverseOrderBtn:hover{background:#21392e}
 @media(max-width:380px){.playerOrderActions{gap:7px}.playerOrderActions .small{font-size:10px}.orderTrigger{padding:7px 10px}}
 
-/* V0.9.15 — Per-game stat breakdown. Each round can expand independently. */
+/* V0.9.16 — Per-game stat breakdown. Each round can expand independently. */
 .roundStatsHeader{display:flex;justify-content:space-between;align-items:start;gap:10px;margin:24px 0 10px}
 .roundStatsHeader h3{font-size:15px;color:#f1f6ff;margin:0 0 4px}
 .roundStatsHeader .muted{font-size:11px}
@@ -471,7 +471,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 @media(min-width:720px){.roundPlayerList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.roundBody{padding:9px}.roundSummary{padding:12px 10px}.roundEventCount{font-size:9px}.roundPlayer{padding:10px}.roundPlayerFoot{gap:5px 10px}.roundMeta{font-size:10px}}
 
-/* V0.9.15 — Shared player roster (no changes to scoring layout). */
+/* V0.9.16 — Shared player roster (no changes to scoring layout). */
 .sharedRosterSection{margin:4px 0 26px}.sharedRosterSection .listHeading{margin-bottom:11px}
 .rosterIntro,.rosterActive{border:1px solid #283c44;border-radius:17px;background:#0b1118;padding:16px}
 .rosterIntro p{font-size:13px;color:#aab9c9;line-height:1.55;margin:0 0 14px}
@@ -502,7 +502,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 @media(max-width:370px){.rosterCtas{grid-template-columns:1fr}.rosterIntro,.rosterActive{padding:12px}.rosterProfile{padding:8px 6px;gap:6px}.rosterPlayerName{font-size:11px}.rosterAvatar{width:25px;height:25px}.rosterMetrics{gap:5px}.rosterMetric strong{font-size:19px}}
 
 
-/* V0.9.15 — Simple player directory & profile analytics */
+/* V0.9.16 — Simple player directory & profile analytics */
 .playerDirectoryHint{font-size:12px;color:#aebed0;line-height:1.4;margin:0;max-width:62%}
 .rosterProfile .rosterShort{flex:0 0 auto;font-size:10px;letter-spacing:.075em;color:#bfffb0;background:#173024;padding:5px 6px;border-radius:6px}
 .profileSubhead{display:flex;align-items:center;gap:10px;justify-content:space-between}
@@ -517,7 +517,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .profileGraphEmpty{font-size:12px;color:#96aabb;display:grid;place-items:center;min-height:135px;text-align:center}
 @media(max-width:370px){.playerDirectoryHint{font-size:11px;max-width:53%}.profilePeriodBtn{font-size:10px}.rosterShort{font-size:9px!important}.profileChartCard{padding:9px}}
 
-/* V0.9.15: private admin dashboard entry */
+/* V0.9.16: private admin dashboard entry */
 .adminHomeLink{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:20px 0 19px;padding:13px 14px;background:#0d141b;border:1px solid #283a45;border-radius:13px}
 .adminHomeLink strong{font-size:12px;color:#d3e5ef}.adminHomeLink .muted{margin:3px 0 0;font-size:11px}
 .adminAccess{flex-shrink:0;color:#a1f94b;text-decoration:none;border-radius:9px;background:#18291d;border:1px solid #335b40;padding:10px 13px;font-weight:850;font-size:12px}
@@ -526,17 +526,34 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .rosterPlayerName .registeredName{display:block;color:#96abbc;font-size:11px;font-weight:500;margin-top:4px}input[readonly]{background:#101720;color:#a9bacd;cursor:default;border-style:dashed}
 .rosterSearch{width:100%;min-height:39px;background:#101820;color:#dfefff;border:1px solid #334756;border-radius:9px;padding:9px 11px;font-size:12px;margin:0 0 10px}.rosterSearch:focus{outline:2px solid #77cc99;outline-offset:1px}
 @media(max-width:480px){#rosterPlayers{grid-template-columns:1fr}.rosterProfile{min-height:54px;padding:10px 12px}.rosterPlayerName{white-space:normal;overflow-wrap:anywhere}}
+
+/* V0.9.16 — Keep home focused on sessions; the shared directory expands on demand. */
+.sharedRosterSection{margin:0 0 15px}
+.sharedRosterSection .compactRosterHeading{background:#0e141b;border:1px solid #293a45;border-radius:13px;padding:11px 14px;margin-bottom:0;min-height:62px}
+.compactRosterTitle{display:flex;gap:5px;flex-direction:column;align-items:flex-start;min-width:0}
+.compactRosterTitle h2{font-size:15px;margin:0;white-space:nowrap}
+.compactRosterTitle .small{color:#98aebd;font-size:11px}
+.rosterToggleBtn{display:flex;align-items:center;gap:7px;justify-content:center;flex:0 0 auto;min-height:40px;border:1px solid #365347;border-radius:10px;background:#14251d;color:#a9fa83;font-size:12px;font-weight:800;padding:9px 12px}
+.rosterToggleBtn span{font-size:17px;line-height:1;transition:transform .15s ease}
+.rosterToggleBtn[aria-expanded="true"] span{transform:rotate(180deg)}
+.rosterToggleBtn:focus-visible{outline:2px solid #a1f94b;outline-offset:2px}
+.sharedRosterSection.is-open .compactRosterHeading{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:#1c2b31}
+.sharedRosterSection .rosterActive{border-top:0;border-top-left-radius:0;border-top-right-radius:0}
+/* A profile nickname is the large scoreboard label; legal/registered name is secondary. */
+.player .pname{white-space:normal;overflow:visible;overflow-wrap:anywhere;margin-top:7px;line-height:1.18}
+.player .pRegisteredName{display:block;color:#98acbe;font-size:11px;font-weight:600;margin-top:4px;line-height:1.25;letter-spacing:.01em}
+@media(max-width:400px){.rosterToggleBtn{font-size:11px;padding:8px 10px}.sharedRosterSection .compactRosterHeading{padding:10px 11px}}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.15</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.16</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
 <section class="sharedRosterSection" aria-label="Saved player profiles">
- <div class="listHeading"><h2>👥 Players</h2><span class="small" id="rosterCount">Your players</span></div>
- <div class="rosterActive" id="rosterActive"><div class="rosterTop"><p class="playerDirectoryHint">One shared player list for everyone. Permanent names, editable nicknames.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Refresh players from Firebase">↻ Refresh</button></div><input type="search" id="rosterSearch" class="rosterSearch" aria-label="Search shared players" placeholder="Find player by name or nickname" autocomplete="off"><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
+ <div class="listHeading compactRosterHeading"><div class="compactRosterTitle"><h2>👥 Players</h2><span class="small" id="rosterCount" role="status">Loading…</span></div><button type="button" id="rosterToggleBtn" class="rosterToggleBtn" aria-controls="rosterActive" aria-expanded="false">Browse players <span aria-hidden="true">⌄</span></button></div>
+ <div class="rosterActive" id="rosterActive" hidden><div class="rosterTop"><p class="playerDirectoryHint">Find a player, view stats or edit their nickname.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Refresh players from Firebase">↻ Refresh</button></div><input type="search" id="rosterSearch" class="rosterSearch" aria-label="Search shared players" placeholder="Find player by name or nickname" autocomplete="off"><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
  <div id="rosterEmpty" hidden></div>
 </section>
   <div class="adminHomeLink"><div><strong>Manage all sessions</strong><p class="muted">Private admin dashboard · All rooms, not just those saved here</p></div><a href="./admin.html" class="adminAccess" aria-label="Open private admin dashboard">♜ Admin →</a></div>
@@ -547,7 +564,7 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 </section>
 <div class="wrap" id="appShell" hidden>
 <div class="scoreTopbar"><button type="button" class="backHome" id="leaveBtn">← Sessions</button><div class="scoreTopActions"><button type="button" class="headbtn statsButton" id="statsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ Stats</button><button type="button" class="headbtn iconSettings" id="settingsBtn" aria-label="Session settings">⚙ Settings</button><button type="button" class="headbtn highlight" id="settlementBtn">▤ Settlement</button></div></div>
-<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.15</div><h1>NUMBER BALL</h1></div></div></header>
+<header class="header slimHeader"><div class="identity"><div class="ball">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V0.9.16</div><h1>NUMBER BALL</h1></div></div></header>
 <div class="roomLine"><div class="roomInfo"><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div><button class="shareIcon" id="shareBtn" type="button" title="Share room link" aria-label="Share room link">↗ Share</button></div>
 <div class="miniStats"><div class="miniStat"><span>Game</span><strong id="gameNo">01</strong></div><div class="miniStat"><span>Foul pool</span><strong class="poolText" id="poolStat">0</strong></div></div>
 <div class="rateStrip" aria-label="Current payout rates"><span>Game <strong id="scoreGameRate">$2</strong></span><span>Bonus <strong id="scoreBonusRate">$1</strong></span><span>Foul <strong id="scoreFoulRate">$1</strong></span></div>
@@ -637,6 +654,6 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=0.9.15" defer></script>
+<script src="./app.js?v=0.9.16" defer></script>
 </body>
 </html>
