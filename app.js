@@ -37,17 +37,17 @@ function startRoom(mode,code,initialState){
 function populateNewNames(){
  const count=Number($('newPlayerCount').value);
  const prior=Array.from($('newNameFields').querySelectorAll('[data-new-player-slot]')).map(slot=>({name:slot.querySelector('input')?.value||'',profileId:slot.querySelector('select')?.value||''}));
- const profiles=rosterState.code?rosterState.profiles:[];
+ const profiles=rosterState.profiles;
  $('newNameFields').innerHTML=Array.from({length:count},(_,i)=>{
   const old=prior[i]||{};
   const profile=profiles.find(p=>p.id===old.profileId);
-  const chooser=profiles.length?`<label class="field" for="newProfile_${i}">Saved profile (optional)</label><select id="newProfile_${i}" data-profile-pick="${i}"><option value="">Guest / enter name</option>${profiles.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===old.profileId?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select>`:'';
-  return `<div data-new-player-slot><label class="field" for="newName_${i}">Player ${i+1} name</label>${chooser}<input id="newName_${i}" name="newName_${i}" maxlength="28" autocomplete="off" placeholder="Enter player name" value="${escapeHtml(profile?profile.name:old.name||'')}" ${profile?'readonly':''} required></div>`;
+  const chooser=profiles.length?`<label class="field" for="newProfile_${i}">Saved profile (optional)</label><select id="newProfile_${i}" data-profile-pick="${i}"><option value="">Guest / enter name</option>${profiles.map(p=>`<option value="${escapeHtml(p.id)}" ${p.id===old.profileId?'selected':''}>${escapeHtml(p.nickname?p.nickname+' ('+p.name+')':p.name)}</option>`).join('')}</select>`:'';
+  return `<div data-new-player-slot><label class="field" for="newName_${i}">Player ${i+1} name</label>${chooser}<input id="newName_${i}" name="newName_${i}" maxlength="28" autocomplete="off" placeholder="Enter player name" value="${escapeHtml(profile?(profile.nickname||profile.name):old.name||'')}" ${profile?'readonly':''} required></div>`;
  }).join('');
  $('newNameFields').querySelectorAll('[data-profile-pick]').forEach(select=>select.onchange=()=>{
   const index=Number(select.dataset.profilePick),input=$('newName_'+index);
   const chosen=profiles.find(p=>p.id===select.value);input.readOnly=!!chosen;
-  if(chosen)input.value=chosen.name;
+  if(chosen)input.value=chosen.nickname||chosen.name;
   else{input.value='';input.focus();}
  });
  $('newRosterHint').textContent=profiles.length?'Choose a saved player or enter a guest.':'Saved players will appear here. You can also type guest names.';
@@ -121,13 +121,12 @@ async function createLiveRoom(data){if(!Array.isArray(data.players)||data.player
  for(let tries=0;tries<5;tries++){const code=generateRoomCode(),ref=fb.dbAPI.ref(fb.db,'rooms/'+code);
  try{
   await fb.dbAPI.set(ref,{createdBy:session.uid,createdAt:Date.now(),data:roomPayload(data)});
-  // A roster index is an optional second write; scoring must not depend on it.
-  // We never expose the secret roster code in a publicly shared room.
+  // Global profile history index; player IDs are immutable, and the room record is authoritative.
   const linked=data.players.filter(p=>validProfileId(p.profileId));
-  if(rosterState.code&&linked.length){
-   const participants=Object.fromEntries(linked.map(p=>[p.profileId,true]));
-   try{await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`rosters/${rosterState.code}/sessions/${code}`),{createdAt:Date.now(),participants});}
-   catch(err){console.warn('Roster history indexing failed',err);notify('Room created, but player history did not link. Check roster rules.');}
+  if(linked.length){
+   const links=Object.fromEntries(linked.map(p=>[`playerSessions/${p.profileId}/${code}`,{createdAt:Date.now()}]));
+   try{await fb.dbAPI.update(fb.dbAPI.ref(fb.db),links);}
+   catch(err){console.warn('Player history index failed',err);notify('Room created, but player history did not link. Check new Firebase rules.');}
   }
   await joinLiveRoom(code,data);return;
  }catch(e){if(/permission.denied/i.test(String(e?.message||e))&&tries<4)continue;throw e;}}
@@ -141,71 +140,44 @@ async function joinFromInput(raw){
  }catch(e){if(!$('joinSessionDialog').open)openJoinDialog(code);$('joinError').textContent=firebaseError(e);$('joinError').hidden=false;notify('Could not join room');console.warn(e)}
  finally{setBusy(false)}
 }
-// V0.9.13 — Player profiles, with an invisible per-group Firebase directory.
-// A 10-character secret remains as the actual access capability. A short 3-letter
-// player tag is for recognition only; never use it to authorise database access.
+// V0.9.15 — One global player directory. Registered names and IDs are immutable;
+// only nicknames and notes can be edited by ordinary signed-in (anonymous) visitors.
+// Anonymous sign-in does not authenticate a real-world person: this is a small-group convenience feature.
 const ROSTER_STORE_KEY='sg_numberball_v0912_shared_roster';
-const rosterState={code:null,name:'',profiles:[],sessions:{},unsubscribe:null,loading:false};
-const rosterAlphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const validRosterCode=code=>/^[A-HJ-NP-Z2-9]{10}$/.test(code);
+const rosterState={code:null,name:'Players',profiles:[],sessions:{},unsubscribe:null,loading:false};
 const validProfileId=id=>typeof id==='string'&&/^prof-[a-z0-9-]{10,80}$/.test(id);
-const safeRosterName=n=>String(n||'Players').trim().slice(0,50);
-function rosterCodeInput(s){return String(s||'').toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,'').slice(0,10)}
-function generateRosterCode(){const a=new Uint32Array(10);crypto.getRandomValues(a);return Array.from(a,x=>rosterAlphabet[x%rosterAlphabet.length]).join('');}
 function stableShortCode(id){let h=2166136261;for(const ch of String(id))h=Math.imul(h^ch.charCodeAt(0),16777619);let n=(h>>>0)%17576;return String.fromCharCode(65+Math.floor(n/676)%26,65+Math.floor(n/26)%26,65+n%26);}
-function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,createdAt:Number(p.createdAt)||0,note:String(p.note||'').slice(0,100),shortCode:/^[A-Z]{3}$/.test(p.shortCode||'')?p.shortCode:null})).sort((a,b)=>a.name.localeCompare(b.name));}
-// Resolve legacy short-tag collisions locally; the full profile ID is immutable.
+function rosterProfiles(raw){return Object.entries(raw||{}).filter(([id,p])=>validProfileId(id)&&p&&typeof p.name==='string').map(([id,p])=>({id,name:p.name,nickname:String(p.nickname||'').slice(0,28),createdAt:Number(p.createdAt)||0,note:String(p.note||'').slice(0,100),shortCode:/^[A-Z]{3}$/.test(p.shortCode||'')?p.shortCode:null})).sort((a,b)=>(a.nickname||a.name).localeCompare(b.nickname||b.name));}
+// Stable public tags are friendly labels, never credentials.
 function shortTags(){const used=new Set(), tags={};for(const p of [...rosterState.profiles].sort((a,b)=>a.id.localeCompare(b.id))){let n=stableShortCode(p.id);if(p.shortCode&&!used.has(p.shortCode))n=p.shortCode;let k=0;while(used.has(n)&&k<17576){const h=(n.charCodeAt(0)-65)*676+(n.charCodeAt(1)-65)*26+n.charCodeAt(2)-65+1;const v=h%17576;n=String.fromCharCode(65+Math.floor(v/676)%26,65+Math.floor(v/26)%26,65+v%26);k++;}used.add(n);tags[p.id]=n;}return tags;}
 function renderRoster(){
- const tags=shortTags();
- $('rosterCount').textContent=rosterState.code?`${rosterState.profiles.length} saved`:'Add your first player';
- $('rosterActive').hidden=false;$('rosterEmpty').hidden=true;
- $('rosterShareBtn').disabled=!rosterState.code;
- $('rosterPlayers').innerHTML=rosterState.profiles.length?rosterState.profiles.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml(p.name.charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.name)}</span><span class="rosterShort">${tags[p.id]}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No players yet. Tap <b>Add player</b> to begin.</p>';
+ const tags=shortTags(),term=($('rosterSearch')?.value||'').trim().toLowerCase();
+ const visible=rosterState.profiles.filter(p=>!term||p.name.toLowerCase().includes(term)||(p.nickname||'').toLowerCase().includes(term)||(tags[p.id]||'').toLowerCase().includes(term));
+ $('rosterCount').textContent=rosterState.loading?'Loading…':`${visible.length} of ${rosterState.profiles.length} players`;
+ $('rosterActive').hidden=false;$('rosterEmpty').hidden=true;$('rosterShareBtn').disabled=rosterState.loading;
+ $('rosterPlayers').innerHTML=visible.length?visible.map(p=>`<button type="button" class="rosterProfile" data-profile-open="${escapeHtml(p.id)}"><span class="rosterAvatar">${escapeHtml((p.nickname||p.name).charAt(0).toUpperCase())}</span><span class="rosterPlayerName">${escapeHtml(p.nickname||p.name)}${p.nickname?`<small class="registeredName">${escapeHtml(p.name)}</small>`:''}</span><span class="rosterShort">${tags[p.id]}</span><span class="rosterArrow">›</span></button>`).join(''):'<p class="rosterNoPlayers">No shared profiles yet. Tap <b>Add player</b> to begin. If you had older players, import them once via Admin.</p>';
  if($('createSessionDialog').open)populateNewNames();
 }
-function closeActiveRoster(){if(rosterState.unsubscribe){rosterState.unsubscribe();rosterState.unsubscribe=null;}rosterState.code=null;rosterState.name='';rosterState.profiles=[];rosterState.sessions={};renderRoster();}
-async function activateRoster(code){
- const fb=await ensureFirebase();const path=fb.dbAPI.ref(fb.db,'rosters/'+code);
- const snap=await fb.dbAPI.get(path);if(!snap.exists())throw Error('Player list not found. Ask for a fresh share link.');
- closeActiveRoster();rosterState.code=code;rosterState.loading=true;
- rosterState.name=safeRosterName(snap.val().name);rosterState.profiles=rosterProfiles(snap.val().profiles);rosterState.sessions=snap.val().sessions||{};
- localStorage.setItem(ROSTER_STORE_KEY,code);renderRoster();
- rosterState.unsubscribe=fb.dbAPI.onValue(path,s=>{
-  if(rosterState.code!==code)return;
-  if(!s.exists()){closeActiveRoster();localStorage.removeItem(ROSTER_STORE_KEY);notify('Player list unavailable');return;}
-  const v=s.val();rosterState.name=safeRosterName(v.name);rosterState.profiles=rosterProfiles(v.profiles);rosterState.sessions=v.sessions||{};rosterState.loading=false;renderRoster();
- },e=>{rosterState.loading=false;notify('Player sync issue: '+firebaseError(e));});
-}
+function closeActiveRoster(){if(rosterState.unsubscribe){rosterState.unsubscribe();rosterState.unsubscribe=null;}rosterState.code=null;rosterState.profiles=[];rosterState.sessions={};renderRoster();}
 async function initSavedRoster(){
- const url=new URL(location.href),linkCode=rosterCodeInput(url.searchParams.get('players'));
- if(url.searchParams.has('players')&&(location.protocol==='https:'||location.protocol==='http:')){url.searchParams.delete('players');history.replaceState(null,'',url.pathname+url.search+url.hash);}
- const code=validRosterCode(linkCode)?linkCode:rosterCodeInput(localStorage.getItem(ROSTER_STORE_KEY));
- if(!validRosterCode(code))return;
- try{await activateRoster(code);if(validRosterCode(linkCode))notify('Shared players loaded');}
- catch(e){console.warn('Player list could not be opened',e);closeActiveRoster();if(validRosterCode(linkCode))notify('Invalid player link or Firebase rules');else notify('Could not load your players. Use a shared player link.');}
+ // Legacy ?players= links are no longer required to discover the shared list.
+ const url=new URL(location.href);if(url.searchParams.has('players')&&(location.protocol==='https:'||location.protocol==='http:')){url.searchParams.delete('players');history.replaceState(null,'',url.pathname+url.search+url.hash);}
+ if(rosterState.unsubscribe)return;
+ rosterState.code='GLOBAL';rosterState.loading=true;renderRoster();
+ try{
+  const fb=await ensureFirebase();
+  const unProfiles=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'players'),snap=>{rosterState.profiles=rosterProfiles(snap.val());rosterState.loading=false;renderRoster();},e=>{rosterState.loading=false;notify('Shared players unavailable: '+firebaseError(e));renderRoster();});
+  rosterState.unsubscribe=()=>{unProfiles()};
+ }catch(e){rosterState.loading=false;notify('Could not load shared players: '+firebaseError(e));renderRoster();}
 }
-async function ensurePlayerDirectory(){
- if(rosterState.code)return;
- const fb=await ensureFirebase();
- for(let i=0;i<5;i++){
-  const code=generateRosterCode();
-  try{await fb.dbAPI.set(fb.dbAPI.ref(fb.db,'rosters/'+code),{createdBy:session.uid,createdAt:Date.now(),name:'Players'});await activateRoster(code);return;}
-  catch(e){if(/permission.denied/i.test(String(e?.message||e))&&i<4)continue;throw e;}
- }
- throw Error('Could not create player directory.');
-}
+async function ensurePlayerDirectory(){if(!rosterState.unsubscribe)await initSavedRoster();if(!rosterState.code)throw Error('Player directory is unavailable.');}
 function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));for(let i=0;i<300;i++){const bytes=new Uint32Array(3);crypto.getRandomValues(bytes);const code=Array.from(bytes,x=>String.fromCharCode(65+x%26)).join('');if(!used.has(code))return code;}throw Error('Could not allocate player tag');}
 let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
 function setupRoster(){
  renderRoster();
+ $('rosterSearch').oninput=renderRoster;
  $('rosterAddBtn').onclick=()=>{$('profileNewName').value='';$('profileError').hidden=true;$('profileAddDialog').showModal();};
- $('rosterShareBtn').onclick=async()=>{
-  if(!rosterState.code)return;
-  const url=new URL(location.href);url.searchParams.delete('room');url.searchParams.set('players',rosterState.code);url.hash='';
-  try{if(navigator.share){await navigator.share({title:'Number Ball Players',text:'Open my shared player list',url:url.href});return;}}catch(e){if(e?.name==='AbortError')return;}
-  await copyText(url.href,'Player link copied');
- };
+ $('rosterShareBtn').onclick=async()=>{try{const fb=await ensureFirebase();const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'players'));rosterState.profiles=rosterProfiles(snap.val());renderRoster();notify('Players refreshed');}catch(e){notify(firebaseError(e))}};
  $('profileAddForm').onsubmit=async e=>{
   e.preventDefault();const n=$('profileNewName').value.trim();
   if(!n||n.length>28){$('profileError').textContent='Enter a player name of up to 28 characters.';$('profileError').hidden=false;return;}
@@ -213,20 +185,19 @@ function setupRoster(){
   const b=$('profileAddSubmit');b.disabled=true;$('profileError').hidden=true;
   try{
    await ensurePlayerDirectory();const fb=await ensureFirebase();const id='prof-'+generateId();const shortCode=createThreeLetterTag();
-   await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`rosters/${rosterState.code}/profiles/${id}`),{name:n,createdAt:Date.now(),shortCode});
+   await fb.dbAPI.set(fb.dbAPI.ref(fb.db,`players/${id}`),{name:n,nickname:'',createdAt:Date.now(),createdBy:fb.auth.currentUser.uid,shortCode});
    $('profileAddDialog').close();notify(n+' added');
   }catch(err){$('profileError').textContent=firebaseError(err);$('profileError').hidden=false;console.warn(err)}finally{b.disabled=false;}
  };
  $('rosterPlayers').onclick=e=>{const btn=e.target.closest('[data-profile-open]');if(btn)openPlayerProfile(btn.dataset.profileOpen);};
  $('profileReloadBtn').onclick=()=>openPlayerProfile(profileDetailId);
- $('profileEditBtn').onclick=()=>{const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;$('profileEditName').value=p.name;$('profileEditNote').value=p.note||'';$('profileEditError').hidden=true;$('profileEditDialog').showModal();};
+ $('profileEditBtn').onclick=()=>{const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;$('profileEditName').value=p.name;$('profileEditNickname').value=p.nickname||'';$('profileEditNote').value=p.note||'';$('profileEditError').hidden=true;$('profileEditDialog').showModal();};
  $('profileEditForm').onsubmit=async e=>{
   e.preventDefault();const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;
-  const n=$('profileEditName').value.trim(), note=$('profileEditNote').value.trim();
-  if(!n||n.length>28){$('profileEditError').textContent='Enter a name of up to 28 characters.';$('profileEditError').hidden=false;return;}
-  if(rosterState.profiles.some(q=>q.id!==p.id&&q.name.toLowerCase()===n.toLowerCase())){$('profileEditError').textContent='This name is already used by another player.';$('profileEditError').hidden=false;return;}
+  const nickname=$('profileEditNickname').value.trim(),note=$('profileEditNote').value.trim();
+  if(nickname.length>28){$('profileEditError').textContent='Nickname must be 28 characters or fewer.';$('profileEditError').hidden=false;return;}
   const b=$('profileEditSubmit');b.disabled=true;$('profileEditError').hidden=true;
-  try{const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db,`rosters/${rosterState.code}/profiles/${p.id}`),{name:n,note});$('profileEditDialog').close();$('profileDetailName').textContent=n;$('profileNote').textContent=note;$('profileNote').hidden=!note;notify('Profile updated');}
+  try{const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db,`players/${p.id}`),{nickname,note});$('profileEditDialog').close();$('profileDetailName').textContent=nickname||p.name;$('profileNote').textContent=note;$('profileNote').hidden=!note;notify('Nickname updated');}
   catch(err){$('profileEditError').textContent=firebaseError(err);$('profileEditError').hidden=false;}finally{b.disabled=false;}
  };
  document.querySelectorAll('[data-profile-period]').forEach(b=>b.onclick=()=>{
@@ -295,16 +266,19 @@ function renderPlayerAnalytics(){
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
  profileDetailId=profileId;profilePeriod='all';
- $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
+ $('profileDetailName').textContent=p.nickname||p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
  $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
- $('profileDetailHint').textContent='Results from linked sessions';
+ $('profileDetailHint').textContent='Registered name: '+p.name+' · Results from linked sessions';
  $('profileLifetime').innerHTML='<div class="rosterLoading">Loading session history…</div>';
  $('profileWinGraph').innerHTML='';$('profileNetGraph').innerHTML='';$('profileSessionHistory').innerHTML='';
  if(!$('profileDialog').open)$('profileDialog').showModal();
  const token=++profileReadToken,code=rosterState.code;
- const entries=Object.entries(rosterState.sessions).filter(([room,meta])=>validRoomCode(room)&&meta?.participants?.[profileId]).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0)).slice(0,100);
- let rooms=[],errors=0;
- try{const fb=await ensureFirebase();for(let i=0;i<entries.length;i+=10){
+ let entries=[],rooms=[],errors=0;
+ try{
+  const fb=await ensureFirebase();
+  const indexSnap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'playerSessions/'+profileId));
+  entries=Object.entries(indexSnap.val()||{}).filter(([room,meta])=>validRoomCode(room)&&meta?.createdAt).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0)).slice(0,100);
+  for(let i=0;i<entries.length;i+=10){
   const batch=await Promise.all(entries.slice(i,i+10).map(async([room,meta])=>{
    try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room+'/data'));if(!snap.exists())return null;const t=profileHistoryTotals(profileId,snap.val(),meta.createdAt);return t?{room,createdAt:Number(meta.createdAt)||0,...t}:null;}
    catch(e){errors++;return null;}
@@ -312,7 +286,7 @@ async function openPlayerProfile(profileId){
  }}catch(e){errors++;}
  if(token!==profileReadToken||code!==rosterState.code)return;
  profileRoomCache=rooms;
- $('profileDetailHint').textContent=errors?`${errors} session(s) unavailable. Try Refresh.`:`${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' · latest 100':''}`;
+ $('profileDetailHint').textContent='Registered name: '+p.name+' · '+(errors?`${errors} session(s) unavailable. Try Refresh.`:`${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' · latest 100':''}`);
  renderPlayerAnalytics();
 }
 
