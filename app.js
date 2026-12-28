@@ -436,6 +436,72 @@ function renderBaoStats(){
   return `<div class="baoHistoryRow"><div><strong>${escapeHtml(name(payer))} → ${escapeHtml(name(e.actor))}</strong><small>${game} · Paid ${cash(amount)}</small></div><span class="baoHistoryType ${e.kind==='bonus'?'bonus':''}">${type} Bao</span></div>`;
  }).join(''):`<div class="empty">No sole-payer Bao recorded yet.${state.players.length===2?' Bao is not counted in 2-player games.':''}</div>`;
 }
+// Read-only round statistics. Events have a stored gameNo in all current rooms;
+// older events without it are grouped by counting the preceding game wins.
+// Use valuedEvent so rate corrections and old event formats match the scoreboard.
+function roundStatsData(){
+ const rounds=new Map();let inferredGame=1;
+ const ids=state.players.map(p=>p.id);
+ for(const e of state.events){
+  const rawNo=Number(e.gameNo);
+  const roundNo=Number.isSafeInteger(rawNo)&&rawNo>=1?rawNo:inferredGame;
+  if(!rounds.has(roundNo))rounds.set(roundNo,{number:roundNo,events:[],winner:null,bonuses:0,fouls:0,byPlayer:Object.fromEntries(ids.map(id=>[id,{games:0,bonuses:0,fouls:0,gameBao:0,bonusBao:0,net:0,pool:0}]))});
+  const r=rounds.get(roundNo);r.events.push(e);
+  const actor=r.byPlayer[e.actor],v=valuedEvent(e);
+  if(e.kind==='game'){
+   r.winner=e.actor;
+   if(actor)actor.games++;
+   inferredGame=Math.max(inferredGame,roundNo+1);
+  }
+  if(e.kind==='bonus'){
+   r.bonuses++;
+   if(actor)actor.bonuses++;
+  }
+  if(e.kind==='foul'){
+   const qty=Number(e.quantity)||0;
+   r.fouls+=qty;
+   if(actor){actor.fouls+=qty;actor.pool+=v.poolDelta;}
+  }else{
+   for(const id of ids)r.byPlayer[id].net+=Number(v.deltas[id])||0;
+  }
+  const payer=soleBaoPayer(e);
+  if(payer&&r.byPlayer[payer])r.byPlayer[payer][e.kind==='game'?'gameBao':'bonusBao']++;
+ }
+ return Array.from(rounds.values()).sort((a,b)=>b.number-a.number);
+}
+function renderRoundStats(){
+ const holder=$('roundStats');
+ const hadRendered=holder.dataset.rendered==='true';
+ const openBefore=new Set(Array.from(holder.querySelectorAll('.roundDetails[open]'),e=>e.dataset.round));
+ const rounds=roundStatsData();
+ $('roundStatsCount').textContent=rounds.length+' '+(rounds.length===1?'round':'rounds');
+ if(!rounds.length){holder.innerHTML='<div class="roundEmpty">No results yet. Record a Game, Bonus or Foul to see round-by-round stats.</div>';holder.dataset.rendered='true';return;}
+ holder.innerHTML=rounds.map((r,i)=>{
+  const isOpen=hadRendered?openBefore.has(String(r.number)):i===0;
+  const winner=r.winner?escapeHtml(name(r.winner))+' won':'In progress';
+  const playerRows=state.players.map(p=>{
+   const x=r.byPlayer[p.id];
+   const netClass=x.net>0?'plus':x.net<0?'minus':'zero';
+   const bao=(x.gameBao||x.bonusBao)?`<span class="roundBao">Bao paid: ★ ${x.gameBao} · ⚡ ${x.bonusBao}</span>`:'';
+   return `<div class="roundPlayer"><div class="roundPlayerMain"><strong>${escapeHtml(p.name)}</strong><span class="roundNet ${netClass}" title="Game, bonus and adjustment balance">${signed(x.net)}</span></div><div class="roundPlayerNums"><span class="roundChip game">★ Game <b>${x.games}</b></span><span class="roundChip bonus">✦ Bonus <b>${x.bonuses}</b></span><span class="roundChip foul">! Foul <b>${x.fouls}</b></span></div><div class="roundPlayerFoot"><span>Table foul pool: <em>${cash(x.pool)}</em></span>${bao}</div></div>`;
+  }).join('');
+  const logs=r.events.slice().reverse().map(e=>{
+   const type=e.kind==='game'?'Game win':e.kind==='bonus'?'Bonus':e.kind==='foul'?`Foul ×${Number(e.quantity)||0}`:'Adjustment';
+   const amount=valuedEvent(e).amount;
+   const payer=soleBaoPayer(e);
+   let detail='';
+   if(e.kind==='foul')detail='Added to table foul pool';
+   else if(e.kind==='manual')detail=`From ${escapeHtml(name(e.payers?.[0]))}${e.reason?' · '+escapeHtml(e.reason):''}`;
+   else if(payer)detail=`Bao paid by ${escapeHtml(name(payer))}`;
+   else if(state.players.length===2)detail=`Paid by ${escapeHtml(name(e.payers?.[0]))}`;
+   else detail=`All opponents paid`;
+   const time=e.time&&Number.isFinite(Date.parse(e.time))?new Date(e.time).toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'}):'';
+   return `<div class="roundLogItem"><div><strong>${escapeHtml(name(e.actor))} · ${type}</strong><small>${time?time+' · ':''}${detail}</small></div><span class="roundLogAmount ${e.kind==='foul'?'foul':e.kind==='manual'?'manual':''}">${e.kind==='foul'?'Pool +':e.kind==='manual'?'Move ':'+'}${cash(amount)}</span></div>`;
+  }).join('');
+  return `<details class="roundDetails" data-round="${r.number}" ${isOpen?'open':''}><summary class="roundSummary"><span class="roundSummaryLeft"><span class="roundIndex">GAME ${r.number}</span><strong class="roundWinner ${r.winner?'':'pending'}">${winner}</strong><span class="roundMeta">${r.bonuses} bonus${r.bonuses===1?'':'es'} · ${r.fouls} foul${r.fouls===1?'':'s'} · ${r.events.length} action${r.events.length===1?'':'s'}</span></span><span class="roundSummaryRight"><span class="roundEventCount">${r.winner?'Finished':'Live round'}</span><span class="roundChevron" aria-hidden="true">⌄</span></span></summary><div class="roundBody"><div class="roundPlayerList">${playerRows}</div><div class="roundLogHeading">This round's actions · newest first</div><div class="roundLog">${logs}</div></div></details>`;
+ }).join('');
+ holder.dataset.rendered='true';
+}
 function renderStats(t=totals()){
  const sums={bonuses:0,games:0,fouls:0};
  $('statsRows').innerHTML=state.players.map(p=>{
@@ -445,8 +511,9 @@ function renderStats(t=totals()){
  }).join('');
  $('statsTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${sums.games}</td><td>${sums.bonuses}</td><td>${sums.fouls}</td>`;
  renderBaoStats();
+ renderRoundStats();
 }
-$('statsBtn').onclick=()=>{renderStats();$('statsDialog').showModal()};
+$('statsBtn').onclick=()=>{delete $('roundStats').dataset.rendered;renderStats();$('statsDialog').showModal()};
 function render(){
  if(!state.players.some(p=>p.id===state.selected))state.selected=state.players[0].id;
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
