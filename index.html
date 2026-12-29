@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.3</title>
+<title>Number Ball — Live Scorekeeper v1.0.4</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -522,6 +522,34 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 .profileGraphEmpty{font-size:12px;color:#96aabb;display:grid;place-items:center;min-height:135px;text-align:center}
 @media(max-width:370px){.playerDirectoryHint{font-size:11px;max-width:53%}.profilePeriodBtn{font-size:10px}.rosterShort{font-size:9px!important}.profileChartCard{padding:9px}}
 
+/* V1.0.4 — richer, foul-aware personal performance profile */
+.profileDialog{width:min(680px,calc(100vw - 18px))}
+.profileSummary{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px;margin-top:17px}
+.profileNetHero,.profileWinHero{background:#0d161b;border:1px solid #30423e;border-radius:16px;min-height:164px;padding:17px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.profileNetHero{background:linear-gradient(135deg,#122a20,#0c151b 80%);border-color:#306c50;gap:9px}
+.profileNetHero.negative{background:linear-gradient(135deg,#2b171f,#0c151b 85%);border-color:#734355}
+.profileNetHero .profileHeroLabel{font-size:10px;color:#a8c4b3;font-weight:900;letter-spacing:.15em}
+.profileNetHero strong{font-size:clamp(27px,5vw,37px);font-weight:950;color:#a1f94b;letter-spacing:-.055em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.profileNetHero.negative strong{color:#ff87a8}.profileNetHero.neutral strong{color:#e8f3eb}
+.profileNetHero small{font-size:11px;line-height:1.5;color:#a5b8b4}
+.profileWinHero{flex-direction:row;align-items:center;gap:10px;border-color:#4b4064;background:#161523}
+.profileWinHero b{font-size:13px;display:block;color:#eee6ff}.profileWinHero small{font-size:10px;color:#aaa4c8;line-height:1.5;display:block;margin-top:5px}
+.profileWinRing{--win-rate:0%;display:grid;place-items:center;flex:0 0 91px;height:91px;border-radius:50%;background:conic-gradient(#b89aff 0 var(--win-rate),#35404a var(--win-rate) 100%);position:relative}
+.profileWinRing::after{content:'';position:absolute;inset:11px;background:#161523;border-radius:50%}
+.profileWinRing span{position:relative;z-index:1;font-size:21px;font-weight:950;color:#f0e8ff;font-variant-numeric:tabular-nums}
+.profileSectionTitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:20px 0 9px}
+.profileSectionTitle h3{font-size:13px;margin:0;color:#e9f2f8}.profileSectionTitle span{font-size:10px;color:#9aaebd}
+.profileAverages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.profileAvgCard{background:#111a22;border:1px solid #33434b;border-radius:13px;padding:12px 9px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.profileAvgCard>span{font-size:11px;color:#b2c3cb}.profileAvgCard strong{font-weight:900;letter-spacing:-.04em;font-size:clamp(20px,4vw,27px);font-variant-numeric:tabular-nums;color:#e2f8ee;overflow:hidden;text-overflow:ellipsis}
+.profileAvgCard small{font-size:10px;color:#899ea7}.profileAvgCard.bonus strong{color:#9effb5}.profileAvgCard.foul strong{color:#ff91b1}.profileAvgCard.negative strong{color:#ff91b1}.profileAvgCard.positive strong{color:#abf75d}
+.profileFinance{border:1px solid #30414d;background:#0e1720;border-radius:13px;padding:5px 14px}
+.profileFinance>div{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:11px 0;border-bottom:1px solid #263743;font-size:12px}
+.profileFinance>div:last-child{border:0}.profileFinance span{color:#aabbc6}.profileFinance strong{font-variant-numeric:tabular-nums;color:#dceee8;white-space:nowrap}
+.profileFinance strong.negative{color:#ff8eab}.profileFinance strong.positive{color:#a1f94b}.profileFinance .profileFinanceTotal strong{font-size:18px}.profileFinance .profileFinanceTotal span{font-weight:850;color:#eaf4ef}
+.profileDialog .rosterMetrics{margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}.profileDialog .rosterMetric{min-height:75px}
+@media(max-width:520px){.profileSummary{grid-template-columns:1fr 1fr;gap:7px}.profileNetHero,.profileWinHero{padding:11px;min-height:135px}.profileWinHero{flex-direction:column;align-items:center;text-align:center;gap:7px}.profileWinRing{width:62px;height:62px;flex:0 0 62px}.profileWinRing::after{inset:8px}.profileWinRing span{font-size:16px}.profileWinHero b{font-size:12px}.profileWinHero small{font-size:9px;margin-top:2px}.profileNetHero strong{font-size:clamp(20px,6vw,30px)}.profileNetHero small{font-size:10px}.profileAvgCard{padding:10px 7px}.profileAvgCard>span{font-size:10px}.profileAvgCard strong{font-size:clamp(17px,5vw,23px)}.profileSectionTitle span{font-size:9px}}
+
 /* V0.9.17: private admin dashboard entry */
 .adminHomeLink{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:20px 0 19px;padding:13px 14px;background:#0d141b;border:1px solid #283a45;border-radius:13px}
 .adminHomeLink strong{font-size:12px;color:#d3e5ef}.adminHomeLink .muted{margin:3px 0 0;font-size:11px}
@@ -724,9 +752,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
   #appShell .v1PlayArea{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr);gap:clamp(14px,2vw,28px);align-items:start}
   #appShell .v1PlayerColumn{min-width:0}
   #appShell .v1PlayerHeading{margin-top:0}
-  #players.v1Players, #players.v1Players[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  #players.v1Players[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  #players.v1Players[data-count="3"] .player:last-child{grid-column:auto}
+  #players.v1Players, #players.v1Players[data-count="4"],#players.v1Players[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   #players.v1Players .player{min-height:158px}
   #players.v1Players .pvalue{font-size:clamp(32px,3.3vw,49px)}
   #quickScoringPanel.scoreDock{margin:15px 0 0;box-shadow:none}
@@ -752,7 +778,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · v1.0.3</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · v1.0.4</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -770,7 +796,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.3</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.4</span></div>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
       <button type="button" id="statsBtn">▥ <span>Player stats</span></button>
@@ -839,10 +865,16 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div>
 <p class="muted profileNote" id="profileNote" hidden></p>
 <div class="profilePeriod" role="group" aria-label="Player statistics date range"><button type="button" class="profilePeriodBtn active" data-profile-period="all">All</button><button type="button" class="profilePeriodBtn" data-profile-period="today">Today</button><button type="button" class="profilePeriodBtn" data-profile-period="week">This week</button><button type="button" class="profilePeriodBtn" data-profile-period="month">This month</button></div>
+<div id="profileSummary" class="profileSummary" aria-label="Player performance summary"></div>
+<div class="profileSectionTitle"><h3>Per-game averages</h3><span>Based on completed games</span></div>
+<div id="profileAverages" class="profileAverages"></div>
+<div class="profileSectionTitle"><h3>Career totals</h3><span>Selected period</span></div>
 <div id="profileLifetime" class="rosterMetrics"></div>
+<div class="profileSectionTitle"><h3>Money breakdown</h3><span>SGD</span></div>
+<div id="profileFinance" class="profileFinance"></div>
 <div class="profileChartCard"><div class="profileChartHead"><h3>🎱 Game record</h3><span>Wins vs losses</span></div><div id="profileWinGraph" class="profileGraph" role="img" aria-label="Games won and lost chart"></div></div>
-<div class="profileChartCard"><div class="profileChartHead"><h3>📈 Net winnings trend</h3><span>Game + bonus + adjustments only</span></div><div id="profileNetGraph" class="profileGraph" role="img" aria-label="Net winnings over time chart"></div></div>
-<div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Linked game results; table fees excluded.</p></div><button type="button" class="rosterRefresh" id="profileReloadBtn">↻ Refresh</button></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Win rate = games won ÷ completed games played. Filters use this device’s local time. Older sessions require a one-time import from Admin.</p><div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
+<div class="profileChartCard"><div class="profileChartHead"><h3>📈 Net after fouls</h3><span>Cumulative game money minus recorded foul fees</span></div><div id="profileNetGraph" class="profileGraph" role="img" aria-label="Net winnings over time chart"></div></div>
+<div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Each room’s game results less recorded foul charges.</p></div><button type="button" class="rosterRefresh" id="profileReloadBtn">↻ Refresh</button></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Win rate = wins ÷ completed games. Bonuses/game, fouls/game and net/game use completed games as the denominator. Net includes game winnings, bonuses, adjustments and recorded foul charges, before final table-bill splitting or surplus refunds. Date filters use your device’s local time. Older sessions require an Admin import.</p><div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
 <dialog id="joinSessionDialog" class="joinDialog"><form id="joinForm" novalidate><div class="modalhead"><div><div class="eyebrow">EXISTING SESSION</div><h2>Join a table</h2></div><button type="button" class="close" data-close="joinSessionDialog" aria-label="Close">✕</button></div>
 <p class="muted">Enter a six-character room code. Older eight-character codes still work.</p><label class="field" for="joinCode">Room code</label><input id="joinCode" type="text" maxlength="8" minlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required>
 <p class="formError" id="joinError" role="alert" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="joinSessionDialog">Cancel</button><button class="primary" id="joinBtn" type="submit">Join room</button></div></form></dialog>
@@ -888,6 +920,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.3" defer></script>
+<script src="./app.js?v=1.0.4" defer></script>
 </body>
 </html>

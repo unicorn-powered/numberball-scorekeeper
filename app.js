@@ -177,6 +177,8 @@ async function initSavedRoster(){
 async function ensurePlayerDirectory(){if(!rosterState.unsubscribe)await initSavedRoster();if(!rosterState.code)throw Error('Player directory is unavailable.');}
 function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));for(let i=0;i<300;i++){const bytes=new Uint32Array(3);crypto.getRandomValues(bytes);const code=Array.from(bytes,x=>String.fromCharCode(65+x%26)).join('');if(!used.has(code))return code;}throw Error('Could not allocate player tag');}
 let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
+const profileMoney=n=>(n<0?'−':'')+'$'+Math.abs(Number(n)||0).toLocaleString('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2});
+const profileSignedMoney=n=>(n>0?'+':'')+profileMoney(n);
 function setupRoster(){
  renderRoster();
  $('rosterToggleBtn').onclick=()=>{rosterState.expanded=!rosterState.expanded;renderRoster();};
@@ -228,11 +230,16 @@ function profileHistoryTotals(profileId,roomData,createdAt=0){
   const rawTs=Date.parse(e.time||'');const ts=Number.isFinite(rawTs)?rawTs:Number(createdAt)||Date.now();
   const won=e.kind==='game'&&e.actor===player.id;
   const bao=players.length>2&&(e.kind==='game'||e.kind==='bonus')&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]===player.id&&e.actor!==player.id;
-  records.push({ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,baoGame:bao&&e.kind==='game'?1:0,baoBonus:bao&&e.kind==='bonus'?1:0,net:Number(v.deltas?.[player.id]||0),foulCost:e.kind==='foul'&&e.actor===player.id?Number(v.poolDelta)||0:0});
+  // Non-foul results are player-to-player transfers; fouls contribute to
+  // the table pool rather than to another player's balance. Deduct them
+  // explicitly so profile net = game/bonus/adjustments - recorded fouls.
+  const gameNet=e.kind==='foul'?0:Number(v.deltas?.[player.id]||0);
+  const foulCost=e.kind==='foul'&&e.actor===player.id?Number(v.poolDelta)||0:0;
+  records.push({ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,baoGame:bao&&e.kind==='game'?1:0,baoBonus:bao&&e.kind==='bonus'?1:0,gameNet,foulCost,net:gameNet-foulCost});
  }
  return {player,records};
 }
-const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,net:0,foulCost:0});
+const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,gameNet:0,foulCost:0,net:0});
 function sumProfileRecords(records){const stats=emptyProfileStats();for(const r of records)for(const k of Object.keys(stats))stats[k]+=Number(r[k]||0);return stats;}
 function bucketFor(ts){const d=new Date(ts);const dd=String(d.getDate()).padStart(2,'0'),mm=String(d.getMonth()+1).padStart(2,'0');
  if(profilePeriod==='all')return {key:`${d.getFullYear()}-${mm}`,label:`${mm}/${String(d.getFullYear()).slice(-2)}`};
@@ -254,8 +261,8 @@ function graphNet(bins){
  let cumulative=0;const points=bins.map(b=>({label:b.label,y:(cumulative+=b.net)}));const values=[0,...points.map(p=>p.y)];let min=Math.min(...values),max=Math.max(...values);if(max===min){max+=1;min-=1;}const range=max-min;
  const xAt=i=>34+(points.length===1?245:i*490/(points.length-1)),yAt=y=>134-(y-min)/range*101;
  const path='M '+points.map((p,i)=>`${xAt(i).toFixed(1)} ${yAt(p.y).toFixed(1)}`).join(' L ');
- const zeroY=yAt(0),dots=points.map((p,i)=>`<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.y).toFixed(1)}" r="4" fill="#a1f94b"><title>${p.label}: ${signed(p.y)}</title></circle><text x="${xAt(i).toFixed(1)}" y="163" text-anchor="middle" fill="#9eafbf" font-size="10">${p.label}</text>`).join('');
- return `<svg viewBox="0 0 560 175" role="img" aria-label="Cumulative game and bonus net earnings trend"><line x1="28" x2="534" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="#435462" stroke-dasharray="4 4"/><path d="${path}" fill="none" stroke="#a1f94b" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="4" y="${Math.max(13,yAt(max)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(max)}</text><text x="4" y="${Math.min(134,yAt(min)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(min)}</text></svg>`;
+ const zeroY=yAt(0),dots=points.map((p,i)=>`<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.y).toFixed(1)}" r="4" fill="#a1f94b"><title>${p.label}: ${profileSignedMoney(p.y)}</title></circle><text x="${xAt(i).toFixed(1)}" y="163" text-anchor="middle" fill="#9eafbf" font-size="10">${p.label}</text>`).join('');
+ return `<svg viewBox="0 0 560 175" role="img" aria-label="Cumulative winnings and losses after recorded foul fees"><line x1="28" x2="534" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="#435462" stroke-dasharray="4 4"/><path d="${path}" fill="none" stroke="#a1f94b" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="4" y="${Math.max(13,yAt(max)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(max)}</text><text x="4" y="${Math.min(134,yAt(min)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(min)}</text></svg>`;
 }
 function renderPlayerAnalytics(){
  document.querySelectorAll('[data-profile-period]').forEach(b=>{const active=b.dataset.profilePeriod===profilePeriod;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -263,15 +270,27 @@ function renderPlayerAnalytics(){
  const rooms=profileRoomCache.map(r=>({...r,filtered:r.records.filter(x=>x.ts>=from&&x.ts<=now)})).filter(r=>r.filtered.length||(profilePeriod==='all'));
  const records=rooms.flatMap(r=>r.filtered).sort((a,b)=>a.ts-b.ts);
  const total=sumProfileRecords(records);const rate=total.games?Math.round(total.won/total.games*100):0;
- const items=[['Win rate',`${rate}%`],['Sessions',rooms.length],['Games',total.games],['Wins',total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bao given',total.baoGame+total.baoBonus],['Game net',signed(total.net)],['Foul fees',cash(total.foulCost)]];
+ const winPct=total.games?Math.min(100,Math.max(0,Math.round(100*total.won/total.games))):0;
+ const ratio=(n,digits=2)=>total.games?(n/total.games).toLocaleString('en-SG',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
+ const netClass=total.net<0?'negative':total.net>0?'positive':'neutral';
+ $('profileSummary').innerHTML=`<div class="profileNetHero ${netClass}"><span class="profileHeroLabel">NET AFTER FOULS</span><strong>${profileSignedMoney(total.net)}</strong><small>Game + bonus + adjustments − recorded foul fees</small></div><div class="profileWinHero"><div class="profileWinRing" style="--win-rate:${winPct}%"><span>${total.games?winPct+'%':'—'}</span></div><div><b>Win rate</b><small>${total.won} win${total.won===1?'':'s'} · ${total.games-total.won} loss${total.games-total.won===1?'':'es'}</small></div></div>`;
+ const averages=[
+  {label:'Bonuses / game',value:ratio(total.bonuses),cls:'bonus',detail:`${total.bonuses} bonuses`},
+  {label:'Fouls / game',value:ratio(total.fouls),cls:'foul',detail:`${total.fouls} fouls`},
+  {label:'Net / game',value:total.games?profileSignedMoney(total.net/total.games):'—',cls:netClass,detail:'Including fouls'}
+ ];
+ $('profileAverages').innerHTML=averages.map(a=>`<div class="profileAvgCard ${a.cls}"><span>${a.label}</span><strong>${a.value}</strong><small>${a.detail}</small></div>`).join('');
+ const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bao given',total.baoGame+total.baoBonus]];
  $('profileLifetime').innerHTML=items.map(([label,value])=>`<div class="rosterMetric"><span>${label}</span><strong>${value}</strong></div>`).join('');
+ $('profileFinance').innerHTML=`<div><span>Game, bonus & adjustments</span><strong class="${total.gameNet<0?'negative':''}">${profileSignedMoney(total.gameNet)}</strong></div><div><span>Recorded foul charges</span><strong class="negative">−${profileMoney(total.foulCost)}</strong></div><div class="profileFinanceTotal"><span>Net after fouls</span><strong class="${netClass}">${profileSignedMoney(total.net)}</strong></div>`;
  const bins=profileBuckets(records);$('profileWinGraph').innerHTML=graphWinLoss(bins);$('profileNetGraph').innerHTML=graphNet(bins);
- $('profileSessionHistory').innerHTML=rooms.length?rooms.sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const t=sumProfileRecords(r.filtered);const d=new Date(r.createdAt);return `<div class="rosterHistoryRow"><div><b>${escapeHtml(r.room)}</b><small>${d.toLocaleDateString('en-SG')} · ${t.won}/${t.games} wins · ${t.bonuses} bonus · ${t.fouls} fouls</small></div><strong class="${t.net<0?'minus':''}">${signed(t.net)}</strong></div>`;}).join(''):'<p class="rosterNoPlayers">No linked games in this period.</p>';
+ $('profileSessionHistory').innerHTML=rooms.length?rooms.sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const t=sumProfileRecords(r.filtered);const d=new Date(r.createdAt);return `<div class="rosterHistoryRow"><div><b>${escapeHtml(r.room)}</b><small>${d.toLocaleDateString('en-SG')} · ${t.won}/${t.games} wins · ${t.bonuses} bonus · ${t.fouls} fouls</small></div><strong class="${t.net<0?'minus':''}">${profileSignedMoney(t.net)}</strong></div>`;}).join(''):'<p class="rosterNoPlayers">No linked games in this period.</p>';
 }
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
- profileDetailId=profileId;profilePeriod='all';
+ if(profileDetailId!==profileId)profilePeriod='all';profileDetailId=profileId;
  $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
+ $('profileSummary').innerHTML='';$('profileAverages').innerHTML='';$('profileFinance').innerHTML='';
  $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
  $('profileDetailHint').textContent='Results from linked sessions';
  $('profileLifetime').innerHTML='<div class="rosterLoading">Loading session history…</div>';
