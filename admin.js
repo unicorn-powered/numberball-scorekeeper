@@ -259,11 +259,25 @@ async function saveRenamedProfile(e){
  try{
   const fb=await getFirebase();
   if(!fb.auth.currentUser)throw Error('Admin sign-in expired. Sign in again.');
-  const result=await fb.dbAPI.runTransaction(fb.dbAPI.ref(fb.db,'players/'+id),current=>{
-   if(!current||current.name!==oldName)return; // stale/deleted name; never recreate or overwrite a newer rename.
-   return {...current,name}; // preserve ID, nickname, timestamps and other fields (including concurrent edits).
+  // The Firebase SDK can call a transaction with null before loading remote data.
+  // Updating only the name child preserves the rest of the profile (nickname, IDs,
+  // timestamps) even if another device edits those fields at the same time.
+  const profileRef=fb.dbAPI.ref(fb.db,'players/'+id);
+  const nameRef=fb.dbAPI.ref(fb.db,'players/'+id+'/name');
+  const latest=await fb.dbAPI.get(profileRef);
+  if(!latest.exists()||latest.val()?.name!==oldName){
+   throw Error('This player has changed or been deleted. Refresh Admin and try again.');
+  }
+  const result=await fb.dbAPI.runTransaction(nameRef,current=>{
+   // A null *initial cache guess* must not abort the transaction. We propose
+   // the new name, letting Firebase retry with the server value. If the
+   // whole profile was deleted, the existing parent validation rejects the
+   // orphaned name write and prevents the profile being recreated.
+   if(current==null)return name;
+   if(current!==oldName)return; // real competing rename: abort safely.
+   return name;
   },{applyLocally:false});
-  if(!result.committed)throw Error('This player was renamed or deleted elsewhere. Refresh Admin and try again.');
+  if(!result.committed)throw Error('This player has changed or been deleted. Refresh Admin and try again.');
   $('adminRenameDialog').close();pendingRename=null;
   await loadAll();setStatus('Registered name updated to '+name+'. Linked game history and player ID are unchanged.');
  }catch(error){err.textContent=safeError(error);err.hidden=false;}
