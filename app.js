@@ -140,7 +140,7 @@ async function joinFromInput(raw){
  }catch(e){if(!$('joinSessionDialog').open)openJoinDialog(code);$('joinError').textContent=firebaseError(e);$('joinError').hidden=false;notify('Could not join room');console.warn(e)}
  finally{setBusy(false)}
 }
-// V0.9.15 — One global player directory. Registered names and IDs are immutable;
+// V0.9.15 — One global player directory. Registered names are admin-editable; player IDs are immutable;
 // only nicknames and notes can be edited by ordinary signed-in (anonymous) visitors.
 // Anonymous sign-in does not authenticate a real-world person: this is a small-group convenience feature.
 const ROSTER_STORE_KEY='sg_numberball_v0912_shared_roster';

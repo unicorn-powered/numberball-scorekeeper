@@ -195,8 +195,9 @@ function renderProfileDetail(id){
  const info=profileTotals(p,periodStart($('adminPlayerPeriod').value)),t=info.totals;
  const winrate=t.games?Math.round(t.wins/t.games*100):0;
  const rows=info.sessions.map(s=>`<tr><td><button type="button" class="secondary" data-room-from-profile="${escapeHtml(s.room)}">${escapeHtml(s.room)}</button><small style="display:block;color:var(--muted)">${escapeHtml(dt(s.createdAt))}</small></td><td>${s.games}</td><td>${s.wins}</td><td>${s.bonuses}</td><td>${s.fouls}</td><td class="${s.net<0?'negative':'positive'}">${escapeHtml(signed(s.net))}</td></tr>`).join('');
- el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete profile</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Bao given</small><strong>${t.baoGame+t.baoBonus}</strong></div><div class="detailCell"><small>Game Bao</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
+ el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete profile</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Bao given</small><strong>${t.baoGame+t.baoBonus}</strong></div><div class="detailCell"><small>Game Bao</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
  $('closePlayerDetail').onclick=()=>{el.hidden=true;activeProfile=null;renderProfiles();};
+ $('renamePlayerDetail').onclick=()=>openRenameProfile(p.id);
  $('deletePlayerDetail').onclick=()=>openDeleteConfirm('profile',p.id);
  el.querySelectorAll('[data-room-from-profile]').forEach(btn=>btn.onclick=()=>{switchTab('rooms');$('adminSearch').value=btn.dataset.roomFromProfile;$('adminPeriod').value='all';renderRoomDetail(btn.dataset.roomFromProfile);$('roomDetail').scrollIntoView({block:'start',behavior:'smooth'});});
 }
@@ -233,6 +234,40 @@ async function importLegacyPlayers(){
   await fb.dbAPI.update(fb.dbAPI.ref(fb.db),updates);
   await loadAll();setStatus(`Imported ${added} profiles and ${linked} session indexes. Existing rooms unchanged.`);
  }catch(e){setStatus('Import failed: '+safeError(e),true)}finally{btn.disabled=false;}
+}
+// Admin-only rename. No room history is rewritten: linked players use immutable profile IDs.
+let pendingRename=null;
+function openRenameProfile(id){
+ if(!authorised)return;
+ const p=profiles.find(x=>x.id===id);if(!p)return;
+ pendingRename={id,oldName:p.name};
+ $('renameCurrent').value=p.name;$('renameNew').value=p.name;
+ $('renameError').hidden=true;$('renameConfirm').disabled=false;
+ $('adminRenameDialog').showModal();$('renameNew').focus();$('renameNew').select();
+}
+async function saveRenamedProfile(e){
+ e.preventDefault();
+ if(!authorised||!pendingRename)return;
+ const {id,oldName}=pendingRename;
+ const name=$('renameNew').value.trim(),err=$('renameError');err.hidden=true;
+ if(!name||name.length>28){err.textContent='Enter a name between 1 and 28 characters.';err.hidden=false;return;}
+ if(name===oldName){$('adminRenameDialog').close();pendingRename=null;return;}
+ if(profiles.some(p=>p.id!==id&&p.name.toLocaleLowerCase()===name.toLocaleLowerCase())){
+  err.textContent='Another registered player already has that name. Choose a distinct name.';err.hidden=false;return;
+ }
+ const btn=$('renameConfirm');btn.disabled=true;$('renameCancel').disabled=true;
+ try{
+  const fb=await getFirebase();
+  if(!fb.auth.currentUser)throw Error('Admin sign-in expired. Sign in again.');
+  const result=await fb.dbAPI.runTransaction(fb.dbAPI.ref(fb.db,'players/'+id),current=>{
+   if(!current||current.name!==oldName)return; // stale/deleted name; never recreate or overwrite a newer rename.
+   return {...current,name}; // preserve ID, nickname, timestamps and other fields (including concurrent edits).
+  },{applyLocally:false});
+  if(!result.committed)throw Error('This player was renamed or deleted elsewhere. Refresh Admin and try again.');
+  $('adminRenameDialog').close();pendingRename=null;
+  await loadAll();setStatus('Registered name updated to '+name+'. Linked game history and player ID are unchanged.');
+ }catch(error){err.textContent=safeError(error);err.hidden=false;}
+ finally{btn.disabled=false;$('renameCancel').disabled=false;}
 }
 let pendingDeletion=null;
 function openDeleteConfirm(kind,id){
@@ -290,6 +325,8 @@ async function initialise(){
  $('deleteCancel').onclick=()=>{$('adminDeleteDialog').close();pendingDeletion=null;};
  $('deleteTyped').oninput=()=>{$('deleteConfirm').disabled=!pendingDeletion||$('deleteTyped').value.trim()!==pendingDeletion.expected;};
  $('deleteConfirm').onclick=confirmAdminDeletion;
+ $('adminRenameForm').onsubmit=saveRenamedProfile;
+ $('renameCancel').onclick=()=>{$('adminRenameDialog').close();pendingRename=null;};
  $('roomsTab').onclick=()=>switchTab('rooms');$('profilesTab').onclick=()=>switchTab('profiles');
  $('adminSearch').oninput=renderRooms;$('adminPeriod').onchange=renderRooms;
  $('adminPlayerSearch').oninput=renderProfiles;$('adminPlayerPeriod').onchange=()=>{if(activeProfile)renderProfileDetail(activeProfile);};

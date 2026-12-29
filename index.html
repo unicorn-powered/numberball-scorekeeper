@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.4</title>
+<title>Number Ball — Live Scorekeeper v1.0.5</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -774,11 +774,34 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
   #activityPanel.v1Activity{min-height:370px}
   #players.v1Players .player{min-height:125px}
 }
+/* V1.0.5 — compact administrator entry and dedicated stats action. */
+.sessionsScreen .homeBrand{display:flex;align-items:center;min-width:0}
+.sessionsScreen .homeBrandCopy{min-width:0;flex:1}
+.homeAdminBtn{margin-left:auto;flex-shrink:0;background:#14201a;border:1px solid #354f3e;border-radius:11px;padding:10px 13px;color:#b9f8aa;text-decoration:none;font-size:12px;font-weight:850;white-space:nowrap;min-height:42px;display:inline-flex;align-items:center;justify-content:center}
+.homeAdminBtn:hover,.homeAdminBtn:focus-visible{border-color:#a1f94b;background:#203526}
+#appShell .v1StatsBtn{flex:0 0 auto;min-height:42px;border-radius:12px;border:1px solid #3d6751;background:#162d23;color:#b9ffd1;padding:0 14px;font-weight:900;font-size:12px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:7px}
+#appShell .v1StatsBtn:hover,#appShell .v1StatsBtn:focus-visible{background:#264335;border-color:#7fdea1}
+@media(max-width:700px){
+ .sessionsScreen .homeBrand{gap:9px}
+ .sessionsScreen .homeBrand h1{font-size:clamp(20px,5vw,27px)}
+ .homeAdminBtn{font-size:11px;padding:8px 11px;min-height:39px}
+ #appShell .v1Topbar{gap:7px}
+ #appShell .v1StatsBtn{padding:0 11px;font-size:11px}
+ #appShell .v1Menu summary{width:70px}
+}
+@media(max-width:410px){
+ #appShell .v1TopBrand{display:none}
+ #appShell .v1Topbar{justify-content:space-between}
+ #appShell .v1StatsBtn{margin-left:auto}
+ .sessionsScreen .homeBrand .ball{width:42px;height:42px;font-size:18px}
+ .sessionsScreen .homeBrand .eyebrow{font-size:8px;letter-spacing:.08em}
+ .sessionsScreen .homeBrand .muted{font-size:11px}
+}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · v1.0.4</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.5</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -787,7 +810,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
  <div class="rosterActive" id="rosterActive" hidden><div class="rosterTop"><p class="playerDirectoryHint">Find a player, view stats or edit their profile.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Refresh players from Firebase">↻ Refresh</button></div><input type="search" id="rosterSearch" class="rosterSearch" aria-label="Search shared players" placeholder="Find player by name or nickname" autocomplete="off"><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
  <div id="rosterEmpty" hidden></div>
 </section>
-  <div class="adminHomeLink"><div><strong>Manage all sessions</strong><p class="muted">Private admin dashboard · All rooms, not just those saved here</p></div><a href="./admin.html" class="adminAccess" aria-label="Open private admin dashboard">♜ Admin →</a></div>
   <div class="listHeading"><h2>Recent sessions</h2><span class="small" id="sessionListStatus" role="status"></span></div>
   <div class="searchWrap"><input id="sessionSearch" type="search" aria-label="Search sessions" placeholder="Search player name or room code" autocomplete="off"></div>
   <div class="sessionsList" id="sessionsList"></div>
@@ -796,10 +818,10 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.4</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.5</span></div>
+  <button type="button" id="statsBtn" class="v1StatsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ <span>Stats</span></button>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
-      <button type="button" id="statsBtn">▥ <span>Player stats</span></button>
       <button type="button" id="settlementBtn">▤ <span>Settlement</span></button>
       <button type="button" id="orderBtn">↕ <span>Player order</span></button>
       <button type="button" id="settingsBtn">⚙ <span>Session settings</span></button>
@@ -920,6 +942,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.4" defer></script>
+<script src="./app.js?v=1.0.5" defer></script>
 </body>
 </html>
