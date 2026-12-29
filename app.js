@@ -900,32 +900,60 @@ function syncTableFields(){
  $('tablePayer').value=bill?.payerId||state.players[0].id;
  $('tableCost').value=bill?String(Math.floor(bill.costCents/100))+(bill.costCents%100?'.'+String(bill.costCents%100).padStart(2,'0'):''):'';
 }
+// Integer-cent, largest-remainder allocation. Stable player IDs break ties,
+// so card reorder cannot alter who owes an odd cent.
+function allocateCents(total,weights){
+ const ids=stableFinancialOrder().map(p=>p.id);
+ const result=Object.fromEntries(ids.map(id=>[id,0]));
+ if(!total||!ids.length)return result;
+ const valid=ids.map(id=>Math.max(0,Number(weights[id])||0));
+ const totalWeight=valid.reduce((n,w)=>n+w,0);
+ const denom=totalWeight||ids.length;
+ const raw=valid.map((w,i)=>total*(totalWeight?w:1)/denom);
+ let used=0;
+ const ranks=raw.map((n,i)=>({id:ids[i],i,frac:n-Math.floor(n)}));
+ for(const [i,id] of ids.entries()){result[id]=Math.floor(raw[i]);used+=result[id];}
+ ranks.sort((a,b)=>b.frac-a.frac||a.i-b.i);
+ for(let i=0;i<total-used;i++)result[ranks[i].id]++;
+ return result;
+}
 function tableLedger(t,bill){
+ const ids=stableFinancialOrder().map(p=>p.id);
+ const zero=()=>Object.fromEntries(ids.map(id=>[id,0]));
  const game=Object.fromEntries(state.players.map(p=>[p.id,Math.round(t.gameBalances[p.id]*100)]));
- const foul=Object.fromEntries(state.players.map(p=>[p.id,Math.round(-t.foulBalances[p.id]*100)]));
+ const foul=Object.fromEntries(state.players.map(p=>[p.id,Math.max(0,Math.round(-t.foulBalances[p.id]*100))]));
  const pool=state.players.reduce((sum,p)=>sum+foul[p.id],0);
  const configured=!!bill,overPool=configured&&pool>bill.costCents;
+ const surplus=overPool?pool-bill.costCents:0;
  const remaining=configured?Math.max(0,bill.costCents-pool):null;
- const even=remaining===null?0:Math.floor(remaining/state.players.length);
- const extra=remaining===null?0:remaining%state.players.length;
- const share=Object.fromEntries(stableFinancialOrder().map((p,i)=>[p.id,even+(i<extra?1:0)]));
- const final=Object.fromEntries(state.players.map(p=>[p.id,game[p.id]]));
- if(configured&&!overPool)for(const p of state.players){
-  final[p.id]=game[p.id]-foul[p.id]-share[p.id]+(p.id===bill.payerId?bill.costCents:0);
+ // Oversubscribed foul pool: everyone covers a proportional part of the
+ // *actual* table bill. Any excess remains with its original contributor.
+ // Even if an old room has the retired redistribution setting, ignore it.
+ const share=overPool?allocateCents(bill.costCents,foul):allocateCents(remaining??0,Object.fromEntries(ids.map(id=>[id,1])));
+ const excess=zero(),foulCharged=zero(),final=Object.fromEntries(ids.map(id=>[id,game[id]]));
+ if(configured){
+  for(const id of ids){
+   foulCharged[id]=overPool?share[id]:foul[id];
+   excess[id]=overPool?foul[id]-share[id]:0;
+   final[id]=game[id]-foulCharged[id]-(overPool?0:share[id])+(id===bill.payerId?bill.costCents:0);
+  }
  }
- const transfers=overPool?[]:netTransfers(final);
- return {configured,overPool,bill,pool,remaining,game,foul,share,final,transfers};
+ const transfers=netTransfers(final);
+ return {configured,overPool,bill,pool,surplus,remaining,game,foul,share,foulCharged,excess,final,transfers};
 }
 function settlementBreakdown(t,ledger){
  if(!ledger.configured)return '<div class="empty">Enter the total table bill and select who paid first. Until then, game settlements and foul contributions remain separate.</div>';
- if(ledger.overPool)return `<div class="settleWarning">Foul pool (${moneyCents(ledger.pool)}) exceeds the table bill (${moneyCents(ledger.bill.costCents)}) by ${moneyCents(ledger.pool-ledger.bill.costCents)}. Combined payouts are paused to avoid collecting more than the bill. Please review the bill or agree on how to handle the surplus.</div>`;
  return `<div class="breakdownList">${state.players.map(p=>{
   const id=p.id,isPayer=id===ledger.bill.payerId;
-  return `<div class="breakdownCard"><div class="breakdownTitle"><b>${escapeHtml(p.name)}${isPayer?' <span class="payerBadge">PAID TABLE</span>':''}</b><strong class="${ledger.final[id]>0?'plus':ledger.final[id]<0?'minus':''}">${signedCents(ledger.final[id])}</strong></div><div class="breakdownParts"><span>Game / bonus <b>${signedCents(ledger.game[id])}</b></span><span>Fouls <b>−${moneyCents(ledger.foul[id])}</b></span><span>Table share <b>−${moneyCents(ledger.share[id])}</b></span>${isPayer?`<span>Paid upfront <b>+${moneyCents(ledger.bill.costCents)}</b></span>`:''}</div></div>`;
+  const costs=ledger.overPool?
+    `<span>Recorded fouls <b>${moneyCents(ledger.foul[id])}</b></span>`+
+    `<span>Table by foul % <b>−${moneyCents(ledger.share[id])}</b></span>`+
+    `<span>Surplus returned / not collected <b>+${moneyCents(ledger.excess[id])}</b></span>`:
+    `<span>Fouls <b>−${moneyCents(ledger.foul[id])}</b></span><span>Table share <b>−${moneyCents(ledger.share[id])}</b></span>`;
+  return `<div class="breakdownCard"><div class="breakdownTitle"><b>${escapeHtml(p.name)}${isPayer?' <span class="payerBadge">PAID TABLE</span>':''}</b><strong class="${ledger.final[id]>0?'plus':ledger.final[id]<0?'minus':''}">${signedCents(ledger.final[id])}</strong></div><div class="breakdownParts"><span>Game / bonus <b>${signedCents(ledger.game[id])}</b></span>${costs}${isPayer?`<span>Paid upfront <b>+${moneyCents(ledger.bill.costCents)}</b></span>`:''}</div></div>`;
  }).join('')}</div>`;
 }
 function settlementTransferLines(ledger){
- if(ledger.overPool)return '<div class="settleWarning">Final payouts are on hold until the foul-pool surplus is resolved. Please correct the table bill or settle the excess separately.</div>';
  const lines=ledger.transfers;
  return lines.length?lines.map(x=>{
   let breakdown='Net of game / bonus and table fees';
@@ -953,9 +981,7 @@ function settlementSummary(){
   '',
   '💸 WHO PAYS WHOM'
  ];
- if(ledger.overPool){
-  lines.push('⚠️ Final payouts paused: fouls exceed the total table bill.');
- }else if(ledger.transfers.length){
+ if(ledger.transfers.length){
   for(const x of ledger.transfers){
    lines.push(`${name(x.from)} → ${name(x.to)}: ${moneyCents(x.amount)}`);
    const parts=settlementComponents(ledger,x);
@@ -967,14 +993,15 @@ function settlementSummary(){
   lines.push('🧾 TABLE BILL',
    `Paid upfront: ${name(ledger.bill.payerId)} (${moneyCents(ledger.bill.costCents)})`,
    `Foul pool: ${moneyCents(ledger.pool)}`);
-  if(ledger.overPool)lines.push(`⚠️ Fouls exceed the bill by ${moneyCents(ledger.pool-ledger.bill.costCents)}. Resolve this before paying.`);
-  else lines.push(`Remaining after fouls: ${moneyCents(ledger.remaining)}`,
+  if(ledger.overPool){
+   lines.push(`Recorded foul surplus: ${moneyCents(ledger.surplus)}`,
+    'Method: Table bill prorated by foul percentage; individual surplus returned / not collected.');
+   for(const p of state.players)lines.push(`${p.name}: ${moneyCents(ledger.foul[p.id])} fouls → ${moneyCents(ledger.share[p.id])} table cost · ${moneyCents(ledger.excess[p.id])} returned / not collected`);
+  }else lines.push(`Remaining after fouls: ${moneyCents(ledger.remaining)}`,
    `Shared across ${state.players.length} players${new Set(Object.values(ledger.share)).size===1?`: ${moneyCents(ledger.share[state.players[0].id])} each`:' (rounded to the cent)'}`);
  }else lines.push('🧾 TABLE BILL','Not entered. Payments above are game/bonus only; fouls are separate.');
- if(!ledger.overPool){
-  lines.push('','👥 PLAYER BALANCES');
-  for(const p of state.players)lines.push(`${p.name}: ${balanceWords(ledger.final[p.id])}`);
- }
+ lines.push('','👥 PLAYER BALANCES');
+ for(const p of state.players)lines.push(`${p.name}: ${balanceWords(ledger.final[p.id])}`);
  lines.push('','🎯 FOULS',...state.players.map(p=>`${p.name}: ${t.fouls[p.id]} ${t.fouls[p.id]===1?'foul':'fouls'} = ${moneyCents(ledger.foul[p.id])}`),
   '',`Rates · Game ${cash(state.rates.game)} · Bonus ${cash(state.rates.bonus)} · Foul ${cash(state.rates.foul)}`,
   'All amounts in SGD.');
@@ -997,12 +1024,13 @@ function renderSettlement(){
  $('settleMovement').textContent=moneyCents(netTransfers(Object.fromEntries(state.players.map(p=>[p.id,Math.round(t.gameBalances[p.id]*100)]))).reduce((s,x)=>s+x.amount,0));
  $('settlePool').textContent=moneyCents(ledger.pool);
  $('settleBill').textContent=ledger.configured?moneyCents(bill.costCents):'—';
- $('settleSplit').textContent=ledger.configured&&!ledger.overPool?moneyCents(ledger.remaining):'—';
- $('settleSplitLabel').textContent=ledger.configured&&!ledger.overPool?`Split across ${state.players.length} players`:'Remaining after fouls';
+ $('surplusRuleNotice').hidden=!ledger.overPool;
+ $('settleSplit').textContent=ledger.overPool?moneyCents(ledger.surplus):ledger.configured?moneyCents(ledger.remaining):'—';
+ $('settleSplitLabel').textContent=ledger.overPool?'Foul surplus':ledger.configured?`Split across ${state.players.length} players`:'Remaining after fouls';
  $('settleLines').innerHTML=settlementTransferLines(ledger);
  $('settleBreakdown').innerHTML=settlementBreakdown(t,ledger);
- $('settleFouls').innerHTML=state.players.map(p=>`<div class="settlerow"><div><b>${escapeHtml(p.name)}</b><small>${t.fouls[p.id]} foul${t.fouls[p.id]===1?'':'s'}</small></div><strong>${moneyCents(ledger.foul[p.id])}</strong></div>`).join('')+`<div class="settlerow"><b>Total toward table</b><strong>${moneyCents(ledger.pool)}</strong></div>`;
- $('settleNotice').textContent=!ledger.configured?'Game balances are settled separately until a table bill is entered. Foul pool is reserved for the table.':ledger.overPool?'Combined settlement paused: foul contributions exceed the table cost.':'The table payer receives the full bill as a credit. Every player—including that payer—covers their own fouls plus an equal share of the remainder. Game / bonus balances are then netted.';
+ $('settleFouls').innerHTML=state.players.map(p=>`<div class="settlerow"><div><b>${escapeHtml(p.name)}</b><small>${t.fouls[p.id]} foul${t.fouls[p.id]===1?'':'s'}${ledger.overPool?` · table ${moneyCents(ledger.share[p.id])} · excess ${moneyCents(ledger.excess[p.id])}`:''}</small></div><strong>${moneyCents(ledger.foul[p.id])}</strong></div>`).join('')+`<div class="settlerow"><b>Recorded foul pool</b><strong>${moneyCents(ledger.pool)}</strong></div>`;
+ $('settleNotice').textContent=!ledger.configured?'Game balances are settled separately until a table bill is entered. Foul pool is reserved for the table.':ledger.overPool?'Table bill is allocated by foul percentage. Each player receives their own surplus back (or does not pay it if not yet collected). No surplus goes to other players.':'The table payer receives the full bill as a credit. Every player—including that payer—covers their own fouls plus an equal share of the remainder. Game / bonus balances are then netted.';
 }
 function showSettlement(){syncTableFields();$('settlementDialog').showModal();renderSettlement();}
 $('settlementBtn').onclick=showSettlement;
@@ -1055,31 +1083,31 @@ function settlementCSV(){
   ['1. WHO PAYS WHOM'],
   ['Paying player','Receiving player','Amount (SGD)']
  ];
- if(ledger.overPool)rows.push(['PAYOUTS PAUSED','Foul contributions exceed the table bill.']);
- else if(ledger.transfers.length)rows.push(...ledger.transfers.map(x=>[name(x.from),name(x.to),centsNumber(x.amount)]));
+ if(ledger.transfers.length)rows.push(...ledger.transfers.map(x=>[name(x.from),name(x.to),centsNumber(x.amount)]));
  else rows.push(['No payments required']);
  rows.push([],['2. TABLE BILL'],
   ['Total table bill (SGD)',ledger.configured?centsNumber(ledger.bill.costCents):'Not entered'],
   ['Paid upfront by',ledger.configured?name(ledger.bill.payerId):'Not entered'],
   ['Foul pool (SGD)',centsNumber(ledger.pool)],
-  ['Remaining after fouls (SGD)',ledger.configured&&!ledger.overPool?centsNumber(ledger.remaining):'—']);
- if(ledger.overPool)rows.push(['WARNING','Fouls exceed table bill by '+moneyCents(ledger.pool-ledger.bill.costCents)+'. Final payouts paused.']);
+  ['Remaining after fouls (SGD)',ledger.configured?centsNumber(ledger.remaining):'—']);
+ if(ledger.overPool)rows.push(['Foul pool excess (SGD)',centsNumber(ledger.surplus)],['Excess settlement','Return each player’s own excess; table cost prorated by foul percentage']);
  if(!ledger.configured)rows.push(['NOTE','Table not entered; game/bonus settlements only. Fouls are separate.']);
  rows.push([],['3. PLAYER BREAKDOWN'],
-  ['Player','Game / bonus net (SGD)','Fouls (SGD)','Table share (SGD)','Paid upfront (SGD)','Final balance (SGD)']);
+  ['Player','Game / bonus net (SGD)','Recorded fouls (SGD)','Table cost from fouls (SGD)','Equal table share (SGD)','Own surplus returned / not collected (SGD)','Paid upfront (SGD)','Final balance (SGD)']);
  for(const p of state.players){
-  const id=p.id,valid=ledger.configured&&!ledger.overPool;
-  rows.push([p.name,centsNumber(ledger.game[id]),centsNumber(ledger.foul[id]),valid?centsNumber(ledger.share[id]):'—',
-    valid&&id===ledger.bill.payerId?centsNumber(ledger.bill.costCents):'0.00',
-    ledger.overPool?'Paused':!ledger.configured?centsNumber(ledger.game[id]):centsNumber(ledger.final[id])]);
+  const id=p.id,valid=ledger.configured;
+  rows.push([p.name,centsNumber(ledger.game[id]),centsNumber(ledger.foul[id]),valid?centsNumber(ledger.foulCharged[id]):'—',
+    valid&&!ledger.overPool?centsNumber(ledger.share[id]):'0.00',
+    ledger.overPool?centsNumber(ledger.excess[id]):'0.00',
+    valid&&id===ledger.bill.payerId?centsNumber(ledger.bill.costCents):'0.00',centsNumber(ledger.final[id])]);
  }
- rows.push([],['4. FOUL COUNTS'],['Player','Number of fouls','Amount to table (SGD)'],
+ rows.push([],['4. FOUL COUNTS'],['Player','Number of fouls','Recorded foul amount (SGD)'],
   ...state.players.map(p=>[p.name,t.fouls[p.id],centsNumber(ledger.foul[p.id])]),
-  ['Total','',centsNumber(ledger.pool)],[],
-  ['HOW TO READ'],
+  ['Total','',centsNumber(ledger.pool)]);
+ rows.push([],['HOW TO READ'],
   ['Positive final balance','Player receives money'],
   ['Negative final balance','Player pays money'],
-  ['Table share','Equal split of the bill remaining after the foul pool'],
+  ['Table share','When pool <= bill: equal split of remainder. When pool > bill: proportional share of total table bill'],
   ['Netting','Payment instructions above combine game/bonus and all table costs']);
  return '\ufeff'+rows.map(row=>row.map(csv).join(',')).join('\r\n');
 }
@@ -1097,25 +1125,25 @@ function eventLogCSV(){
 function reportHTML(){
  const t=totals(),ledger=tableLedger(t,state.tableSettlement);
  const esc=s=>escapeHtml(String(s??''));
- const payRows=ledger.overPool?'<p class="warning">Final payouts are paused. The foul pool exceeds the table bill.</p>':
-  ledger.transfers.length?ledger.transfers.map(x=>`<div class="payment"><div><strong>${esc(name(x.from))} <span class="arrow">→</span> ${esc(name(x.to))}</strong>${settlementComponents(ledger,x)?`<small>${esc(settlementComponents(ledger,x))}</small>`:''}</div><b>${moneyCents(x.amount)}</b></div>`).join(''):'<p class="none">No transfers needed — everyone is settled.</p>';
+ const payRows=ledger.transfers.length?ledger.transfers.map(x=>`<div class="payment"><div><strong>${esc(name(x.from))} <span class="arrow">→</span> ${esc(name(x.to))}</strong>${settlementComponents(ledger,x)?`<small>${esc(settlementComponents(ledger,x))}</small>`:''}</div><b>${moneyCents(x.amount)}</b></div>`).join(''):'<p class="none">No transfers needed — everyone is settled.</p>';
  const playerRows=state.players.map(p=>{
-  const id=p.id,net=ledger.final[id],valid=!ledger.overPool;
-  return `<tr><td><strong>${esc(p.name)}</strong>${ledger.configured&&id===ledger.bill.payerId?'<small>Paid the table</small>':''}</td><td>${signedCents(ledger.game[id])}</td><td>${moneyCents(ledger.foul[id])}</td><td>${ledger.configured&&valid?moneyCents(ledger.share[id]):'—'}</td><td class="net">${!valid?'On hold':esc(balanceWords(net))}</td></tr>`;
+  const id=p.id,net=ledger.final[id];
+  const breakdown=ledger.overPool?`${moneyCents(ledger.share[id])} to table; ${moneyCents(ledger.excess[id])} returned / not collected`:ledger.configured?moneyCents(ledger.foul[id]+ledger.share[id]):'—';
+  return `<tr><td><strong>${esc(p.name)}</strong>${ledger.configured&&id===ledger.bill.payerId?'<small>Paid the table</small>':''}</td><td>${signedCents(ledger.game[id])}</td><td>${moneyCents(ledger.foul[id])}</td><td>${breakdown}</td><td class="net">${esc(balanceWords(net))}</td></tr>`;
  }).join('');
  const foulRows=state.players.map(p=>`<tr><td>${esc(p.name)}</td><td>${t.fouls[p.id]}</td><td>${moneyCents(ledger.foul[p.id])}</td></tr>`).join('');
  const billStatus=ledger.configured?`<strong>${moneyCents(ledger.bill.costCents)}</strong><span>Paid upfront by ${esc(name(ledger.bill.payerId))}</span>`:'<strong>Not entered</strong><span>Game-only transfers; fouls not collected above</span>';
- const remainingStatus=!ledger.configured?'Not entered':ledger.overPool?'On hold':moneyCents(ledger.remaining);
- const warning=ledger.overPool?`<div class="warning">⚠ Foul pool exceeds the table bill by ${moneyCents(ledger.pool-ledger.bill.costCents)}. Resolve this difference before settling up.</div>`:!ledger.configured?'<div class="note">No table bill is saved. Payment instructions are for games/bonuses only; foul contributions remain separate.</div>':'';
+ const remainingStatus=!ledger.configured?'Not entered':ledger.overPool?moneyCents(ledger.surplus):moneyCents(ledger.remaining);
+ const warning=ledger.overPool?`<div class="note">Foul pool exceeds the bill by ${moneyCents(ledger.surplus)}. Each player pays only their percentage of the actual table bill. The rest of their fouls is returned to them (or not collected).</div>`:!ledger.configured?'<div class="note">No table bill is saved. Payment instructions are for games/bonuses only; foul contributions remain separate.</div>':'';
  const reportDate=esc(new Date().toLocaleString('en-SG',{dateStyle:'medium',timeStyle:'short'}));
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Number Ball - Settlement</title><style>
  :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#05070b;color:#ebf3ff;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;line-height:1.45}main{max-width:820px;margin:30px auto;padding:0 20px 40px}header{border-bottom:1px solid #26313e;padding-bottom:20px;margin-bottom:22px}.eyebrow{color:#a1f94b;font-size:11px;letter-spacing:.2em;font-weight:750}h1{font-size:30px;letter-spacing:.035em;margin:8px 0 2px}.sub{color:#9aaabf;font-size:13px}h2{font-size:16px;margin:26px 0 12px}.payment{display:flex;justify-content:space-between;gap:16px;align-items:center;border:1px solid #2b3745;background:#10161e;border-radius:12px;margin:8px 0;padding:16px}.payment strong{font-size:17px}.payment b{font-size:25px;color:#a1f94b;white-space:nowrap}.payment small,td small{display:block;color:#9aaabf;font-size:11px;margin-top:4px}.arrow{color:#b69bff}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{padding:13px;border:1px solid #2a3544;background:#10161e;border-radius:12px}.metric label{display:block;font-size:12px;color:#9aaabf}.metric strong{display:block;font-size:22px;margin-top:4px}.metric span{font-size:11px;color:#9aaabf;display:block;margin-top:3px}.tablewrap{overflow:auto;border:1px solid #2a3544;border-radius:12px}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}th{font-size:11px;color:#9aaabf;font-weight:650;background:#131b25}td,th{padding:11px 12px;border-bottom:1px solid #25303d}tr:last-child td{border-bottom:0}td:not(:first-child),th:not(:first-child){text-align:right;white-space:nowrap}.net{font-weight:700}.warning{padding:14px;color:#ffe2b6;background:#2e2218;border:1px solid #a5773b;border-radius:10px}.note,.none{color:#aab9c9}.foot{font-size:12px;color:#97a9bb;border-top:1px solid #26313e;padding-top:16px;margin-top:26px}.actions{display:flex;justify-content:flex-end;margin-bottom:18px}.actions button{cursor:pointer;border:0;border-radius:10px;background:#a1f94b;color:#080e0e;font-weight:750;padding:11px 16px}.break{font-size:13px;color:#aab9c9} @media(max-width:570px){main{margin:0;padding:20px 13px 30px}.metrics{grid-template-columns:1fr 1fr}.payment b{font-size:22px}td,th{padding:9px 7px;font-size:11px}td small{font-size:10px}}
  @media print{:root{color-scheme:light}body{background:white;color:#111}main{max-width:none;margin:0;padding:0}.actions{display:none}.eyebrow{color:#222}.sub,.metric label,.metric span,.payment small,td small,.foot,.break,.note{color:#444}.payment,.metric{background:white;border-color:#bbb}.payment b{color:#111}th{background:#eee;color:#222}td,th{border-color:#ccc}.tablewrap{border-color:#bbb}header{border-color:#999}.warning{background:#fff3da;color:#444;border-color:#a77}h2{break-after:avoid}.payment,table,.metric{break-inside:avoid}}
  </style></head><body><main><div class="actions"><button onclick="window.print()">Print / Save as PDF</button></div><header><div class="eyebrow">🎱 NUMBER BALL · SETTLEMENT</div><h1>Final settlement</h1><div class="sub">Room ${esc(session.code||'—')} · ${gameNo()-1} completed ${gameNo()-1===1?'game':'games'} · ${reportDate} · Amounts in SGD</div></header>
  <h2>Who pays whom</h2>${payRows}${warning}
- <h2>Table bill</h2><div class="metrics"><div class="metric"><label>Total bill</label>${billStatus}</div><div class="metric"><label>Foul pool</label><strong>${moneyCents(ledger.pool)}</strong><span>Contributions toward table</span></div><div class="metric"><label>Remaining to split</label><strong>${remainingStatus}</strong><span>${state.players.length} players${ledger.configured&&!ledger.overPool?', including the upfront payer':''}</span></div></div>
+ <h2>Table bill</h2><div class="metrics"><div class="metric"><label>Total bill</label>${billStatus}</div><div class="metric"><label>Foul pool</label><strong>${moneyCents(ledger.pool)}</strong><span>Contributions toward table</span></div><div class="metric"><label>${ledger.overPool?'Foul surplus':'Remaining to split'}</label><strong>${remainingStatus}</strong><span>${ledger.overPool?'Returned / not collected':`${state.players.length} players, including upfront payer`}</span></div></div>
  <h2>Player breakdown</h2><div class="tablewrap"><table><thead><tr><th>Player</th><th>Game / bonus</th><th>Fouls</th><th>Table share</th><th>Final</th></tr></thead><tbody>${playerRows}</tbody></table></div>
- <p class="break">The upfront payer is credited the full bill. Each player is charged their own fouls plus their share of the remaining table cost. Game and bonus winnings are added to calculate the final payments.</p>
+ <p class="break">The upfront payer receives full credit for the table bill. ${ledger.overPool?'The actual table bill is divided proportionally by recorded fouls. Each player keeps (or is refunded) their own excess foul contribution. No surplus is distributed to other players.':'Each player pays their recorded fouls plus an equal share of any remainder.'} Game and bonus winnings are netted into the final payments.</p>
  <h2>Foul contributions</h2><div class="tablewrap"><table><thead><tr><th>Player</th><th>Fouls</th><th>Amount</th></tr></thead><tbody>${foulRows}</tbody></table></div>
  <div class="foot">Rates: Game ${cash(state.rates.game)} · Bonus ${cash(state.rates.bonus)} · Foul ${cash(state.rates.foul)}<p>Generated from Number Ball. This report is a snapshot of the settlement at the time of export.</p></div>
  </main></body></html>`;

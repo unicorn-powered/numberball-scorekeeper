@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.0</title>
+<title>Number Ball — Live Scorekeeper v1.0.2</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -363,6 +363,11 @@ dialog::backdrop{background:#000d;backdrop-filter:blur(5px)}
 @media(max-width:480px){.scoreAnnouncement{min-height:78px;padding:12px 14px;gap:10px;border-radius:15px}.announceIcon{height:40px;width:40px;font-size:22px}.announceSpark{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.scoreAnnouncement.announceIn,.scoreAnnouncement.announceOut{animation:none;opacity:1;transform:translate(-50%,0)}}
 
+/* V1.0.2: Automatic proportional table settlement */
+.surplusRuleNotice{margin:12px 0;padding:14px;border-radius:14px;background:#13251b;border:1px solid #43865e;color:#dbffe7}
+.surplusRuleNotice[hidden]{display:none!important}
+.surplusRuleNotice b{color:#a1f94b;font-size:13px}
+.surplusRuleNotice p{font-size:12px;margin:8px 0 0;color:#b9dec9;line-height:1.55}
 /* V0.9.9: Combined game + foul + table-fee settlement */
 .settlementDialog{width:min(600px,calc(100% - 22px));max-width:600px}
 .tableBillForm{border:1px solid #384b59;border-radius:15px;padding:15px;margin:14px 0;background:linear-gradient(145deg,#101b22,#0c1118)}
@@ -706,7 +711,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · V1.0.0</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div><div class="eyebrow">LIVE SCOREKEEPER · v1.0.2</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -724,7 +729,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · V1.0.0</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.2</span></div>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
       <button type="button" id="statsBtn">▥ <span>Player stats</span></button>
@@ -825,9 +830,9 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <dialog id="manualDialog"><form id="manualForm"><div class="modalhead"><h2>Adjustment</h2><button type="button" class="close" data-close="manualDialog" aria-label="Close">✕</button></div><div class="two"><div><label class="field" for="manualFrom">From</label><select id="manualFrom"></select></div><div><label class="field" for="manualTo">To</label><select id="manualTo"></select></div></div><label class="field" for="manualAmount">Value</label><div class="stepper"><button class="stepbtn" type="button" data-step-target="manualAmount" data-step="-1">−</button><input id="manualAmount" type="number" inputmode="numeric" min="1" max="10000" step="1" required value="5"><button class="stepbtn" type="button" data-step-target="manualAmount" data-step="1">+</button></div><label class="field" for="manualReason">Note (optional)</label><input id="manualReason" maxlength="70" placeholder="Optional"><div class="modalbtns"><button class="secondary" type="button" data-close="manualDialog">Cancel</button><button class="primary" type="submit">Record adjustment</button></div></form></dialog>
 <dialog id="confirmDialog"><div class="modalhead"><h2 id="confirmTitle">Confirm</h2><button type="button" class="close" data-close="confirmDialog">✕</button></div><p class="notice" id="confirmText"></p><div class="modalbtns"><button class="secondary" type="button" data-close="confirmDialog">Cancel</button><button class="primary" type="button" id="confirmYes">Confirm</button></div></dialog>
 <dialog id="settlementDialog" class="settlementDialog"><div class="modalhead"><div><div class="eyebrow">END OF SESSION</div><h2>Table settlement</h2></div><button type="button" class="close" data-close="settlementDialog" aria-label="Close">✕</button></div>
-<p class="settlelead">Select who paid the table bill upfront. The foul pool offsets the bill; everybody splits the rest.</p>
+<p class="settlelead">Select who paid the bill. Fouls cover table fees first. If the foul pool exceeds the bill, each player pays their proportional share and keeps their own excess.</p>
 <div class="tableBillForm"><div class="two"><div><label class="field" for="tableCost">Total table bill ($)</label><input id="tableCost" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 21.00"></div><div><label class="field" for="tablePayer">Who paid first?</label><select id="tablePayer"></select></div></div><div class="tableBillActions"><button type="button" class="primary" id="tableSaveBtn">Save table bill</button><button type="button" class="secondary" id="tableClearBtn">Clear</button></div><div class="billSyncState" id="tableSaveState" role="status"></div></div>
-<div class="settlestats settleFour"><div class="settlebox"><span>Game / bonus movement</span><strong id="settleMovement">$0</strong></div><div class="settlebox"><span>Foul pool</span><strong id="settlePool">$0</strong></div><div class="settlebox"><span>Total table bill</span><strong id="settleBill">—</strong></div><div class="settlebox"><span id="settleSplitLabel">Remaining after fouls</span><strong id="settleSplit">—</strong></div></div>
+<div class="surplusRuleNotice" id="surplusRuleNotice" hidden><b>✓ Surplus returned to each player</b><p>Table bill is divided by recorded foul percentage. Each player keeps their own excess (or receives a refund if already collected). No surplus is paid to another player.</p></div><div class="settlestats settleFour"><div class="settlebox"><span>Game / bonus movement</span><strong id="settleMovement">$0</strong></div><div class="settlebox"><span>Foul pool</span><strong id="settlePool">$0</strong></div><div class="settlebox"><span>Total table bill</span><strong id="settleBill">—</strong></div><div class="settlebox"><span id="settleSplitLabel">Remaining after fouls</span><strong id="settleSplit">—</strong></div></div>
 <section class="settlesection"><h3>Who pays whom</h3><div id="settleLines"></div></section>
 <section class="settlesection"><h3>Each player's breakdown</h3><div id="settleBreakdown"></div></section>
 <section class="settlesection"><h3>Foul pool · Table fees</h3><div id="settleFouls"></div></section>
@@ -837,6 +842,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.0" defer></script>
+<script src="./app.js?v=1.0.2" defer></script>
 </body>
 </html>
