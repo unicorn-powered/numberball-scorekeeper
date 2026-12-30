@@ -566,16 +566,16 @@ function profileBuckets(records){const groups=new Map();for(const r of records.s
 function graphWinLoss(bins){
  const withGames=bins.filter(x=>x.wins+x.losses);if(!withGames.length)return '<div class="profileGraphEmpty">No completed games in this period yet.</div>';
  const max=Math.max(1,...withGames.map(x=>x.wins+x.losses)),n=withGames.length,gap=560/n,w=Math.min(39,gap*.26),base=142,scale=110/max;
- const bars=withGames.map((b,i)=>{const x=(i+.5)*gap;const win=b.wins*scale,lose=b.losses*scale;return `<rect x="${(x-w-3).toFixed(2)}" y="${(base-win).toFixed(2)}" width="${w.toFixed(2)}" height="${win.toFixed(2)}" rx="3" fill="#b89aff"><title>${b.label}: ${b.wins} won</title></rect><rect x="${(x+3).toFixed(2)}" y="${(base-lose).toFixed(2)}" width="${w.toFixed(2)}" height="${lose.toFixed(2)}" rx="3" fill="#56667b"><title>${b.label}: ${b.losses} lost</title></rect><text x="${x.toFixed(2)}" y="164" text-anchor="middle" fill="#9eafbf" font-size="10">${b.label}</text>`;}).join('');
- return `<svg viewBox="0 0 560 178" role="img" aria-label="Games won in purple and games lost in grey across ${n} periods"><line x1="0" y1="142" x2="560" y2="142" stroke="#334451" stroke-width="1"/>${bars}</svg><div style="display:flex;gap:12px;justify-content:center;font-size:10px;color:#abc0d0"><span style="color:#b89aff">■ Wins</span><span style="color:#8a98ab">■ Losses</span></div>`;
+ const bars=withGames.map((b,i)=>{const x=(i+.5)*gap;const win=b.wins*scale,lose=b.losses*scale;return `<rect x="${(x-w-3).toFixed(2)}" y="${(base-win).toFixed(2)}" width="${w.toFixed(2)}" height="${win.toFixed(2)}" rx="3" fill="#b89aff" style="fill:var(--nb-chart-win,#b89aff)"><title>${b.label}: ${b.wins} won</title></rect><rect x="${(x+3).toFixed(2)}" y="${(base-lose).toFixed(2)}" width="${w.toFixed(2)}" height="${lose.toFixed(2)}" rx="3" fill="#56667b" style="fill:var(--nb-chart-loss,#56667b)"><title>${b.label}: ${b.losses} lost</title></rect><text x="${x.toFixed(2)}" y="164" text-anchor="middle" fill="#9eafbf" font-size="10">${b.label}</text>`;}).join('');
+ return `<svg viewBox="0 0 560 178" role="img" aria-label="Games won and games lost across ${n} periods"><line x1="0" y1="142" x2="560" y2="142" stroke="#334451" stroke-width="1"/>${bars}</svg><div style="display:flex;gap:12px;justify-content:center;font-size:10px;color:#abc0d0"><span style="color:var(--nb-chart-win,#b89aff)">■ Wins</span><span style="color:var(--nb-chart-loss,#8a98ab)">■ Losses</span></div>`;
 }
 function graphNet(bins){
  if(!bins.length)return '<div class="profileGraphEmpty">No results in this period yet.</div>';
  let cumulative=0;const points=bins.map(b=>({label:b.label,y:(cumulative+=b.net)}));const values=[0,...points.map(p=>p.y)];let min=Math.min(...values),max=Math.max(...values);if(max===min){max+=1;min-=1;}const range=max-min;
  const xAt=i=>34+(points.length===1?245:i*490/(points.length-1)),yAt=y=>134-(y-min)/range*101;
  const path='M '+points.map((p,i)=>`${xAt(i).toFixed(1)} ${yAt(p.y).toFixed(1)}`).join(' L ');
- const zeroY=yAt(0),dots=points.map((p,i)=>`<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.y).toFixed(1)}" r="4" fill="#a1f94b"><title>${p.label}: ${profileSignedMoney(p.y)}</title></circle><text x="${xAt(i).toFixed(1)}" y="163" text-anchor="middle" fill="#9eafbf" font-size="10">${p.label}</text>`).join('');
- return `<svg viewBox="0 0 560 175" role="img" aria-label="Cumulative winnings and losses after recorded foul fees"><line x1="28" x2="534" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="#435462" stroke-dasharray="4 4"/><path d="${path}" fill="none" stroke="#a1f94b" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="4" y="${Math.max(13,yAt(max)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(max)}</text><text x="4" y="${Math.min(134,yAt(min)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(min)}</text></svg>`;
+ const zeroY=yAt(0),dots=points.map((p,i)=>`<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.y).toFixed(1)}" r="4" fill="#a1f94b" style="fill:var(--nb-chart-net,#a1f94b)"><title>${p.label}: ${profileSignedMoney(p.y)}</title></circle><text x="${xAt(i).toFixed(1)}" y="163" text-anchor="middle" fill="#9eafbf" font-size="10">${p.label}</text>`).join('');
+ return `<svg viewBox="0 0 560 175" role="img" aria-label="Cumulative winnings and losses after recorded foul fees"><line x1="28" x2="534" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="#435462" stroke-dasharray="4 4"/><path d="${path}" fill="none" stroke="#a1f94b" style="stroke:var(--nb-chart-net,#a1f94b)" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="4" y="${Math.max(13,yAt(max)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(max)}</text><text x="4" y="${Math.min(134,yAt(min)).toFixed(1)}" fill="#96aabc" font-size="11">${signed(min)}</text></svg>`;
 }
 function renderPlayerAnalytics(){
  document.querySelectorAll('[data-profile-period]').forEach(b=>{const active=b.dataset.profilePeriod===profilePeriod;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -587,6 +587,8 @@ function renderPlayerAnalytics(){
  const ratio=(n,digits=2)=>completed.games?(n/completed.games).toLocaleString('en-SG',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
  const netClass=total.net<0?'negative':total.net>0?'positive':'neutral';
  $('profileSummary').innerHTML=`<div class="profileNetHero ${netClass}"><span class="profileHeroLabel">NET AFTER FOULS</span><strong>${profileSignedMoney(total.net)}</strong><small>Game + bonus + adjustments − recorded foul fees</small></div><div class="profileWinHero"><div class="profileWinRing" style="--win-rate:${winPct}%"><span>${total.games?winPct+'%':'—'}</span></div><div><b>Win rate</b><small>${total.won} win${total.won===1?'':'s'} · ${total.games-total.won} loss${total.games-total.won===1?'':'es'}</small></div></div>`;
+ const recentForm=profileRoomCache.flatMap(r=>r.rounds).filter(r=>r.ts<=now).sort((a,b)=>a.ts-b.ts).slice(-10);
+ $('profileFormStrip').innerHTML=recentForm.length?recentForm.map(r=>`<span class="profileFormResult ${r.stats.won?'win':'loss'}" title="${r.stats.won?'Win':'Loss'} · ${new Date(r.ts).toLocaleDateString('en-SG')}">${r.stats.won?'W':'L'}</span>`).join(''):'<span class="muted">No completed games yet.</span>';
  const averages=[
   {label:'Bonuses / game',value:ratio(completed.bonuses),cls:'bonus',detail:`${completed.bonuses} in completed games`},
   {label:'Fouls / game',value:ratio(completed.fouls),cls:'foul',detail:`${completed.fouls} in completed games`},
@@ -1213,6 +1215,46 @@ function syncHistoryLayout(){
 $('activityToggleBtn').onclick=()=>{compactHistoryExpanded=!compactHistoryExpanded;syncHistoryLayout();};
 window.addEventListener('resize',syncHistoryLayout);
 syncHistoryLayout();
+// Appearance is device-local; it is never written into the room or Firebase.
+const APPEARANCE_KEY='sg_nb_appearance_v1';
+const themeNames={original:'Original',lowlight:'Low Light',scoreline:'Scoreline'};
+function readAppearance(){
+ try{const p=JSON.parse(localStorage.getItem(APPEARANCE_KEY)||'{}')||{};return {theme:Object.hasOwn(themeNames,p.theme)?p.theme:'original',layout:p.layout==='list'?'list':'cards'};}
+ catch(e){return {theme:'original',layout:'cards'};}
+}
+let appearance=readAppearance();
+function applyAppearance(){
+ const root=document.documentElement;
+ if(root){root.dataset.theme=appearance.theme;root.dataset.layout=appearance.layout;}
+ $('homeThemeName').textContent=themeNames[appearance.theme];
+ for(const [id,theme] of [['themeOriginal','original'],['themeLowlight','lowlight'],['themeScoreline','scoreline']])$(id).setAttribute('aria-pressed',String(appearance.theme===theme));
+ for(const [id,layout] of [['layoutCards','cards'],['layoutList','list'],['prefCards','cards'],['prefList','list']])$(id).setAttribute('aria-pressed',String(appearance.layout===layout));
+ $('players').classList.toggle('listLayout',appearance.layout==='list');
+ $('listColumns').hidden=appearance.layout!=='list';
+}
+function setAppearance(theme,layout){
+ const next={theme:Object.hasOwn(themeNames,theme)?theme:appearance.theme,layout:['cards','list'].includes(layout)?layout:appearance.layout};
+ const changed=next.layout!==appearance.layout;appearance=next;
+ try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance));}catch(e){}
+ applyAppearance();
+ if(changed&&!$('appShell').hidden)render();
+}
+for(const [id,theme] of [['themeOriginal','original'],['themeLowlight','lowlight'],['themeScoreline','scoreline']])$(id).onclick=()=>setAppearance(theme,appearance.layout);
+for(const [id,layout] of [['layoutCards','cards'],['layoutList','list'],['prefCards','cards'],['prefList','list']])$(id).onclick=()=>setAppearance(appearance.theme,layout);
+$('homeAppearanceBtn').onclick=$('appearanceBtn').onclick=()=>{$('scoreMenu').open=false;$('appearanceDialog').showModal();};
+applyAppearance();
+
+function listPlayerMarkup(p,i,t,ended){
+ const label=scoreboardPlayerLabel(p);
+ const selected=!ended&&p.id===state.selected;
+ const nextIndex=(state.players.findIndex(q=>q.id===state.selected)+1)%state.players.length;
+ const next=!ended&&!selected&&i===nextIndex;
+ const status=selected?'SELECTED':next?'NEXT IN ORDER':'';
+ const wins=t.games[p.id]||0,fouls=t.fouls[p.id]||0;
+ const score=t.gameBalances[p.id],fee=t.foulBalances[p.id];
+ const accessible='Select '+label.primary+(label.secondary?' ('+label.secondary+')':'')+', position '+(i+1)+(status?', '+status.toLowerCase():'')+', score '+signed(score)+', foul fee '+signed(fee);
+ return `<button type="button" class="player listPlayer ${selected?'active':''} ${next?'nextInOrder':''}" data-player="${escapeHtml(p.id)}" aria-label="${escapeHtml(ended?accessible.replace('Select ','Final score for '):accessible)}" aria-pressed="${selected}" ${ended?'disabled':''}><div class="listIdentity"><span class="listOrder" aria-hidden="true">${i+1}</span>${scoreboardPhotoMarkup(p,label)}<div class="listName"><span class="pname">${escapeHtml(label.primary)}</span>${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}<span class="listMeta">${wins} win${wins===1?'':'s'}${status?`<span class="listState">${status}</span>`:''}</span></div></div><span class="pvalue ${score>0?'plus':score<0?'minus':''}">${signed(score)}</span><div class="listFoul"><span class="pfoul" title="Separate foul-pool contribution">${signed(fee)}</span><small>${fouls} foul${fouls===1?'':'s'}</small></div></button>`;
+}
 function render(){
  if(!state.players.some(p=>p.id===state.selected))state.selected=state.players[0].id;
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
@@ -1241,7 +1283,7 @@ function render(){
  $('endedDockMessage').hidden=!ended;
  for(const id of ['gameBtn','bonusBtn','foulBtn','adjustBtn','undoBtn','settingsBtn','orderBtn','resetBtn'])$(id).disabled=ended||(id==='undoBtn'&&!state.events.length);
  $('poolStat').textContent=fmt(t.pool);$('selectedBadge').textContent=ended?`${completedGames} games completed`:name(state.selected);
- $('players').innerHTML=state.players.map(p=>{const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${!ended&&p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}" ${ended?'disabled':''}><div class="phead">${scoreboardPhotoMarkup(p,label)}<span class="indicator">${ended?'FINAL SCORE':p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
+ $('players').innerHTML=state.players.map((p,i)=>{if(appearance.layout==='list')return listPlayerMarkup(p,i,t,ended);const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${!ended&&p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}" ${ended?'disabled':''}><div class="phead">${scoreboardPhotoMarkup(p,label)}<span class="indicator">${ended?'FINAL SCORE':p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
  $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{state.selected=b.dataset.player;save();render()});
  watchScoreboardPhotos();paintScoreboardPhotos();
  
