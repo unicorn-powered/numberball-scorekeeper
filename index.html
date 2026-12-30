@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.9</title>
+<title>Number Ball — Live Scorekeeper v1.1.0</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -929,11 +929,32 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 @media(max-width:420px){#appShell .sessionEndedNotice .endReadOnly{font-size:10px}#appShell .sessionEndedNotice .reopenBtn{padding:8px 9px;font-size:11px} .roundEditBtn{padding:5px 6px;font-size:10px}.roundLogAmount{font-size:11px}}
 @media(max-width:360px){.profileViewTabs{grid-template-columns:repeat(3,minmax(0,1fr))}.profileViewTabs button{font-size:11px}.awardCard{padding:10px 8px;gap:7px}.awardIcon{width:35px;height:35px;flex-basis:35px;font-size:19px}}
 
+
+/* V1.1.0 — optional player profile image and categorized achievement gallery */
+.profileIdentity{display:flex;align-items:center;gap:14px;min-width:0}
+.profileIdentity>div:last-child{min-width:0;overflow-wrap:anywhere}
+.profileAvatar{width:76px;height:76px;flex:0 0 76px;position:relative;display:grid;place-items:center;overflow:hidden;border-radius:50%;border:2px solid #8bb968;background:radial-gradient(circle at 30% 20%,#344a38,#18242b);box-shadow:0 0 0 4px #24322d;color:#d4f7b8;font-size:27px;font-weight:850;letter-spacing:-.04em}
+.profileAvatar img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.profileAvatar [hidden]{display:none!important}
+.photoEditor{display:flex;gap:16px;align-items:center;padding:13px;margin:12px 0;border:1px solid #354653;background:#15202a;border-radius:13px}
+.photoEditor .profileAvatar{width:64px;height:64px;flex-basis:64px;font-size:23px}
+.photoEditorActions{flex:1;min-width:0}
+.photoEditorActions .field{margin:0 0 6px}
+.photoEditorActions input{max-width:100%;min-width:0;width:100%;font-size:11px;padding:6px}
+.photoEditorActions button{margin-top:7px;padding:6px 10px;font-size:11px}
+.photoEditorActions p{margin:8px 0 0;font-size:11px;line-height:1.4}
+.awardControls{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:10px 0 14px}
+.awardControls select{width:auto;max-width:100%;font-size:12px;padding:8px 12px}
+.awardGroup{margin:17px 0 22px}
+.awardGroupHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.awardGroupHead h4{margin:0;font-size:13px;color:#d1dfec}
+.awardGroupHead span{color:#a3bbac;font-size:11px}
+@media(max-width:420px){.profileAvatar{width:61px;height:61px;flex-basis:61px;font-size:22px}.profileIdentity{gap:10px}.photoEditor{gap:10px;padding:10px}}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.9</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.1.0</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -951,7 +972,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.9</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.1.0</span></div>
   <button type="button" id="statsBtn" class="v1StatsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ <span>Stats</span></button>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
@@ -1019,7 +1040,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 </form></dialog>
 
 <dialog id="profileAddDialog" class="joinDialog"><form id="profileAddForm"><div class="modalhead"><h2>Add player</h2><button type="button" class="close" data-close="profileAddDialog">✕</button></div><p class="muted">Registered name is permanent. You can change their nickname anytime.</p><label class="field" for="profileNewName">Player name</label><input id="profileNewName" maxlength="28" required autocomplete="off" placeholder="e.g. Peter"><p class="formError" id="profileError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileAddDialog">Cancel</button><button class="primary" type="submit" id="profileAddSubmit">Add player</button></div></form></dialog>
-<dialog id="profileEditDialog" class="joinDialog"><form id="profileEditForm"><div class="modalhead"><div><div class="eyebrow">EDIT PROFILE</div><h2>Edit player</h2></div><button type="button" class="close" data-close="profileEditDialog">✕</button></div><label class="field" for="profileEditName">Registered name · locked</label><input id="profileEditName" maxlength="28" readonly autocomplete="off"><label class="field" for="profileEditNickname">Nickname · editable</label><input id="profileEditNickname" maxlength="28" autocomplete="off" placeholder="Optional nickname"><label class="field" for="profileEditNote">Note (optional)</label><input id="profileEditNote" maxlength="100" autocomplete="off" placeholder="A little about this player"><p class="rosterNote">Registered names are permanent. Nicknames appear only on player scoreboard cards. Stats, Bao and settlements always use registered names.</p><p class="formError" id="profileEditError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileEditDialog">Cancel</button><button class="primary" type="submit" id="profileEditSubmit">Save profile</button></div></form></dialog>
+<dialog id="profileEditDialog" class="joinDialog"><form id="profileEditForm"><div class="modalhead"><div><div class="eyebrow">EDIT PROFILE</div><h2>Edit player</h2></div><button type="button" class="close" data-close="profileEditDialog">✕</button></div><div class="photoEditor"><div class="profileAvatar"><span id="editAvatarInitials">?</span><img id="editAvatarImage" alt="Photo preview" hidden></div><div class="photoEditorActions"><label class="field" for="profilePhotoInput">Profile photo</label><input type="file" id="profilePhotoInput" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,image/bmp"><button class="secondary" type="button" id="profilePhotoRemove">Remove photo</button><p class="muted" id="profilePhotoStatus" role="status"></p></div></div><label class="field" for="profileEditName">Registered name · locked</label><input id="profileEditName" maxlength="28" readonly autocomplete="off"><label class="field" for="profileEditNickname">Nickname · editable</label><input id="profileEditNickname" maxlength="28" autocomplete="off" placeholder="Optional nickname"><label class="field" for="profileEditNote">Note (optional)</label><input id="profileEditNote" maxlength="100" autocomplete="off" placeholder="A little about this player"><p class="rosterNote">Registered names are permanent. Nicknames appear only on player scoreboard cards. Stats, Bao and settlements always use registered names.</p><p class="formError" id="profileEditError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileEditDialog">Cancel</button><button class="primary" type="submit" id="profileEditSubmit">Save profile</button></div></form></dialog>
 <dialog id="leaderboardDialog" class="leagueDialog" aria-labelledby="leagueTitle">
 <div class="modalhead"><div><div class="eyebrow">PLAYER RANKINGS</div><h2 id="leagueTitle">League leaderboard</h2></div><button type="button" class="close" data-close="leaderboardDialog" aria-label="Close leaderboard">✕</button></div>
 <div class="leagueStatusRow"><p class="muted" id="leagueStatus" role="status" aria-live="polite">Loading players…</p><button type="button" id="leagueRefresh" class="rosterRefresh">↻ Refresh</button></div>
@@ -1031,7 +1052,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div id="leagueRows" aria-label="Player rankings"></div>
 <p class="rosterNote" id="leagueNotes"></p>
 <div class="modalbtns"><button type="button" class="primary" data-close="leaderboardDialog">Done</button></div></dialog>
-<dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div><div class="eyebrow">PLAYER PROFILE <span id="profileShortCode"></span></div><h2 id="profileDetailName">Player</h2></div><button type="button" class="close" data-close="profileDialog">✕</button></div>
+<dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div class="profileIdentity"><div class="profileAvatar"><span id="profileAvatarInitials">?</span><img id="profileAvatarImage" alt="Player portrait" hidden></div><div><div class="eyebrow">PLAYER PROFILE <span id="profileShortCode"></span></div><h2 id="profileDetailName">Player</h2></div></div><button type="button" class="close" data-close="profileDialog">✕</button></div>
 <div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><div class="profileSubActions"><button type="button" id="profileReloadBtn" class="rosterRefresh" aria-label="Refresh player history">↻ Refresh</button><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div></div>
 <p class="muted profileNote" id="profileNote" hidden></p>
 <div class="profilePeriod" role="group" aria-label="Player statistics date range"><button type="button" class="profilePeriodBtn active" data-profile-period="all">All</button><button type="button" class="profilePeriodBtn" data-profile-period="today">Today</button><button type="button" class="profilePeriodBtn" data-profile-period="week">This week</button><button type="button" class="profilePeriodBtn" data-profile-period="month">This month</button></div>
@@ -1074,9 +1095,9 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <p class="rosterNote">Shared games include 3 and 4-player tables, where another player may win. The 1v1 filter includes only two-player tables. Career mode compares each player's own completed games, with direct transfers still limited to shared games. Bao averages use eligible 3/4-player games only.</p>
 </section>
 <section data-profile-panel="awards" hidden>
-<div class="awardSummary"><h3>Career achievements</h3><strong id="achievementCount">0 / 5 unlocked</strong></div>
-<div id="achievementCards"></div>
-<p class="rosterNote">Based on completed games in available career history, independent of the date filter above. Corrections can change earned achievements. Comeback Kid is earned when any two consecutive 20-game windows show at least a 10-point win-rate improvement.</p>
+<div class="awardSummary"><h3>Career achievements</h3><strong id="achievementCount">0 / 26 unlocked</strong></div>
+<div class="awardControls"><label for="awardFilter" class="muted">Show achievements</label><select id="awardFilter"><option value="all">All</option><option value="unlocked">Unlocked</option><option value="locked">Locked</option></select></div><div id="achievementCards"></div>
+<p class="rosterNote">Based on completed games in available career history, independent of the date filter above. Corrections can change earned achievements. Bao defence counts 3- and 4-player games only; 1v1 games neither advance nor break those streaks.</p>
 </section>
 <div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
 <dialog id="joinSessionDialog" class="joinDialog"><form id="joinForm" novalidate><div class="modalhead"><div><div class="eyebrow">EXISTING SESSION</div><h2>Join a table</h2></div><button type="button" class="close" data-close="joinSessionDialog" aria-label="Close">✕</button></div>
@@ -1137,6 +1158,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.9" defer></script>
+<script src="./app.js?v=1.1.0" defer></script>
 </body>
 </html>

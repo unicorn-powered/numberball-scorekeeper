@@ -183,6 +183,52 @@ async function initSavedRoster(){
 async function ensurePlayerDirectory(){if(!rosterState.unsubscribe)await initSavedRoster();if(!rosterState.code)throw Error('Player directory is unavailable.');}
 function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));for(let i=0;i<300;i++){const bytes=new Uint32Array(3);crypto.getRandomValues(bytes);const code=Array.from(bytes,x=>String.fromCharCode(65+x%26)).join('');if(!used.has(code))return code;}throw Error('Could not allocate player tag');}
 let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
+let awardFilter='all',profilePhoto=null,photoStatus='loading',photoToken=0,photoEditToken=0,photoDraft=null,photoChanged=false,photoProcessing=false,photoSaving=false;
+const PHOTO_LIMIT=50000;
+function validProfilePhoto(value){return typeof value==='string'&&value.length<=PHOTO_LIMIT&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value);}
+function drawProfilePhoto(prefix,name,photo){
+ const img=$(prefix+'Image'),initials=$(prefix+'Initials');
+ initials.textContent=String(name||'?').trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase()||'?';
+ if(validProfilePhoto(photo)){img.onerror=()=>{img.hidden=true;initials.hidden=false;};img.src=photo;img.hidden=false;initials.hidden=true;}
+ else{img.removeAttribute('src');img.hidden=true;initials.hidden=false;}
+}
+async function loadProfilePhoto(p){
+ const token=++photoToken;profilePhoto=null;photoStatus='loading';drawProfilePhoto('profileAvatar',p.name,null);
+ try{
+  const fb=await ensureFirebase(),snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'playerAvatars/'+p.id));
+  if(token!==photoToken||profileDetailId!==p.id)return;
+  profilePhoto=validProfilePhoto(snap.val())?snap.val():null;photoStatus='ready';
+  drawProfilePhoto('profileAvatar',p.name,profilePhoto);
+ }catch(e){if(token===photoToken&&profileDetailId===p.id)photoStatus='unavailable';}
+ if(token===photoToken&&profileDetailId===p.id&&$('profileEditDialog').open&&!photoChanged&&!photoProcessing&&!photoSaving){
+  photoDraft=profilePhoto;renderPhotoEditor(p.name);
+ }
+}
+async function resizeProfilePhoto(file){
+ if(!file||!/^image\/(jpeg|png|webp|gif|avif|heic|heif|bmp)$/i.test(file.type)||file.size>20*1024*1024)throw Error('Choose a supported image (JPEG, PNG or WebP recommended), up to 20 MB.');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Could not open this image. Try a JPEG or PNG.'));i.src=url;});
+  const side=Math.min(img.naturalWidth,img.naturalHeight);if(!side)throw Error('Invalid image size.');
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=240;
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image conversion is unavailable.');
+  ctx.fillStyle='#17222c';ctx.fillRect(0,0,240,240);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,240,240);
+  for(const q of [.86,.75,.64,.52,.4,.28]){const photo=canvas.toDataURL('image/jpeg',q);if(validProfilePhoto(photo))return photo;}
+  throw Error('This image could not be compressed. Try another photo.');
+ }finally{URL.revokeObjectURL(url);}
+}
+function renderPhotoEditor(name){
+ drawProfilePhoto('editAvatar',name,photoDraft);
+ $('profilePhotoInput').disabled=photoStatus==='loading'||photoProcessing||photoSaving;
+ $('profilePhotoRemove').disabled=!photoDraft||photoProcessing||photoSaving;
+ $('profileEditSubmit').disabled=photoProcessing||photoSaving;
+ $('profilePhotoStatus').textContent=photoProcessing?'Preparing photo…':photoStatus==='loading'?'Loading current photo…':photoStatus==='unavailable'?'Photo unavailable. Check your connection and the updated Firebase rules.':photoChanged?'Save profile to apply your photo change.':'Optional · square crop · visible on player profiles only.';
+}
+function profileEditUpdates(id,nickname,note,changed,photo){
+ const updates={['players/'+id+'/nickname']:nickname,['players/'+id+'/note']:note};
+ if(changed){if(photo!==null&&!validProfilePhoto(photo))throw Error('Invalid profile photo.');updates['playerAvatars/'+id]=photo;}
+ return updates;
+}
 let profileView='overview', profileLoading=false, profileOpponent='', comparisonScope='shared', opponentCache=null, opponentReadToken=0;
 const profileMoney=n=>(n<0?'−':'')+'$'+Math.abs(Number(n)||0).toLocaleString('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2});
 const profileSignedMoney=n=>(n>0?'+':'')+profileMoney(n);
@@ -207,15 +253,37 @@ function setupRoster(){
  };
  $('rosterPlayers').onclick=e=>{const btn=e.target.closest('[data-profile-open]');if(btn)openPlayerProfile(btn.dataset.profileOpen);};
  $('profileReloadBtn').onclick=()=>openPlayerProfile(profileDetailId);
- $('profileEditBtn').onclick=()=>{const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;$('profileEditName').value=p.name;$('profileEditNickname').value=p.nickname||'';$('profileEditNote').value=p.note||'';$('profileEditError').hidden=true;$('profileEditDialog').showModal();};
- $('profileEditForm').onsubmit=async e=>{
-  e.preventDefault();const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p)return;
-  const nickname=$('profileEditNickname').value.trim(),note=$('profileEditNote').value.trim();
-  if(nickname.length>28){$('profileEditError').textContent='Nickname must be 28 characters or fewer.';$('profileEditError').hidden=false;return;}
-  const b=$('profileEditSubmit');b.disabled=true;$('profileEditError').hidden=true;
-  try{const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db,`players/${p.id}`),{nickname,note});$('profileEditDialog').close();$('profileDetailName').textContent=p.name;$('profileDetailHint').textContent='Results from linked sessions';$('profileNote').textContent=note;$('profileNote').hidden=!note;notify('Nickname updated');}
-  catch(err){$('profileEditError').textContent=firebaseError(err);$('profileEditError').hidden=false;}finally{b.disabled=false;}
+ $('profileEditBtn').onclick=()=>{
+  const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p||photoSaving)return;
+  photoEditToken++;photoDraft=profilePhoto;photoChanged=false;photoProcessing=false;
+  $('profileEditName').value=p.name;$('profileEditNickname').value=p.nickname||'';$('profileEditNote').value=p.note||'';$('profileEditError').hidden=true;$('profilePhotoInput').value='';
+  renderPhotoEditor(p.name);$('profileEditDialog').showModal();
  };
+ $('profilePhotoInput').onchange=async()=>{
+  const file=$('profilePhotoInput').files?.[0];if(!file)return;
+  const token=++photoEditToken,id=profileDetailId,name=$('profileEditName').value;
+  photoProcessing=true;$('profileEditError').hidden=true;renderPhotoEditor(name);
+  try{const value=await resizeProfilePhoto(file);if(token!==photoEditToken||profileDetailId!==id||!$('profileEditDialog').open)return;photoDraft=value;photoChanged=true;}
+  catch(err){if(token===photoEditToken&&$('profileEditDialog').open){$('profileEditError').textContent=err.message;$('profileEditError').hidden=false;}}
+  finally{if(token===photoEditToken){photoProcessing=false;$('profilePhotoInput').value='';renderPhotoEditor(name);}}
+ };
+ $('profilePhotoRemove').onclick=()=>{if(photoProcessing||photoSaving)return;photoDraft=null;photoChanged=true;renderPhotoEditor($('profileEditName').value);};
+ $('profileEditForm').onsubmit=async e=>{
+  e.preventDefault();const p=rosterState.profiles.find(p=>p.id===profileDetailId);if(!p||photoProcessing||photoSaving)return;
+  const nickname=$('profileEditNickname').value.trim(),note=$('profileEditNote').value.trim(),changed=photoChanged,photo=photoDraft;
+  if(nickname.length>28||note.length>100){$('profileEditError').textContent='Nickname: maximum 28 characters. Note: maximum 100 characters.';$('profileEditError').hidden=false;return;}
+  photoSaving=true;renderPhotoEditor(p.name);$('profileEditError').hidden=true;
+  try{
+   const fb=await ensureFirebase();await fb.dbAPI.update(fb.dbAPI.ref(fb.db),profileEditUpdates(p.id,nickname,note,changed,photo));
+   if(profileDetailId===p.id){
+    if(changed){photoToken++;profilePhoto=photo;photoStatus='ready';drawProfilePhoto('profileAvatar',p.name,photo);}
+    $('profileEditDialog').close();$('profileDetailName').textContent=p.name;$('profileNote').textContent=note;$('profileNote').hidden=!note;
+   }
+   notify('Profile updated');
+  }catch(err){$('profileEditError').textContent=firebaseError(err)+(changed?' Check that the new profile-photo Firebase rules are published.':'');$('profileEditError').hidden=false;}
+  finally{photoSaving=false;renderPhotoEditor(p.name);}
+ };
+ $('awardFilter').onchange=()=>{awardFilter=$('awardFilter').value;if(!profileLoading)renderAchievements();};
  document.querySelectorAll('[data-profile-period]').forEach(b=>b.onclick=()=>{
   profilePeriod=b.dataset.profilePeriod;if(!profileLoading)renderPlayerAnalytics();
  });
@@ -319,37 +387,69 @@ function renderProfilePerformance(){
  const sessionStats=[...sessions.values()].map(sumRounds);
  $('profileRecords').innerHTML=metricCards([['Best win streak',n?maxWin:'—'],['Best foul-free streak',n?maxClean:'—'],['Best No Game Bao streak',rounds.some(r=>r.stats.baoEligibleGames)?maxNoBao:'—'],['Most bonuses in a game',n?mostBonus:'—'],['Most wins in a session',n?Math.max(...sessionStats.map(t=>t.won)):'—'],['Best session net',n?profileSignedMoney(Math.max(...sessionStats.map(t=>t.net))):'—']]);
 }
+const AWARD_GROUPS=['Career milestones','Winning streaks','Bonus mastery','Cue control','Bao defence','Improvement'];
 function computeAchievements(rounds){
- const defs=[
-  {name:'Sharpshooter',icon:'🎯',text:'Win 3 consecutive games',target:3,unit:' wins'},
-  {name:'Clean Sheet',icon:'🛡️',text:'Play 5 consecutive foul-free games',target:5,unit:' games'},
-  {name:'Bonus Machine',icon:'⚡',text:'Score 5 bonuses in one completed game',target:5,unit:' bonuses'},
-  {name:'On Fire',icon:'🔥',text:'Win 5 consecutive games',target:5,unit:' wins'},
-  {name:'Comeback Kid',icon:'📈',text:'Improve win rate by 10 percentage points over two 20-game windows',target:10,unit:' pp'}
- ].map(d=>({...d,best:0,earnedAt:null}));
+ // Stable keys let each metric share a calculation with every milestone tier.
+ const rows=[
+  ['Sharpshooter','🎯','Win 3 consecutive games','Winning streaks','winStreak',3,' wins'],
+  ['Clean Sheet','🛡️','Play 5 consecutive foul-free games','Cue control','cleanStreak',5,' games'],
+  ['Bonus Machine','⚡','Score 5 bonuses in one completed game','Bonus mastery','roundBonus',5,' bonuses'],
+  ['On Fire','🔥','Win 5 consecutive games','Winning streaks','winStreak',5,' wins'],
+  ['Comeback Kid','📈','Improve win rate by 10 percentage points over two 20-game windows','Improvement','improvement',10,' pp'],
+  ['First Frame','🎱','Complete your first game','Career milestones','games',1,' games'],
+  ['Regular','📅','Complete 10 games','Career milestones','games',10,' games'],
+  ['Table Veteran','🏅','Complete 50 games','Career milestones','games',50,' games'],
+  ['Century Club','💯','Complete 100 games','Career milestones','games',100,' games'],
+  ['Marathon Player','🏁','Complete 250 games','Career milestones','games',250,' games'],
+  ['First Victory','🏆','Win your first game','Career milestones','wins',1,' wins'],
+  ['Ten Up','🔟','Win 10 games in your career','Career milestones','wins',10,' wins'],
+  ['Fifty Wins','🥇','Win 50 games in your career','Career milestones','wins',50,' wins'],
+  ['Unstoppable','👑','Win 10 consecutive games','Winning streaks','winStreak',10,' wins'],
+  ['Double Trouble','✌️','Score 2 bonuses in one completed game','Bonus mastery','roundBonus',2,' bonuses'],
+  ['Hat Trick','🎩','Score 3 bonuses in one completed game','Bonus mastery','roundBonus',3,' bonuses'],
+  ['Bonus Collector','💎','Score 25 bonuses in completed games','Bonus mastery','bonuses',25,' bonuses'],
+  ['Bonus Century','🌟','Score 100 bonuses in completed games','Bonus mastery','bonuses',100,' bonuses'],
+  ['Steady Hand','🤝','Play 10 consecutive foul-free games','Cue control','cleanStreak',10,' games'],
+  ['Ice Cool','🧊','Play 20 consecutive foul-free games','Cue control','cleanStreak',20,' games'],
+  ['Perfect Finish','✨','Win a game with at least one bonus and no fouls','Cue control','perfect',1,' games'],
+  ['Safety First','🔒','Give no Game Bao for 5 consecutive eligible games','Bao defence','noGameBao',5,' games'],
+  ['Great Escape','🧱','Give no Game or Bonus Bao for 5 consecutive eligible games','Bao defence','noBao',5,' games'],
+  ['Bao Fortress','🏰','Give no Game or Bonus Bao for 10 consecutive eligible games','Bao defence','noBao',10,' games'],
+  ['Level Up','🚀','Improve win rate by 20 percentage points over two 20-game windows','Improvement','improvement',20,' pp'],
+  ['Back on Track','🔄','Win a game after losing 5 consecutive games','Improvement','rebound',1,' comebacks']
+ ];
+ const awards=rows.map(([name,icon,text,group,key,target,unit])=>({name,icon,text,group,key,target,unit,best:0,earnedAt:null}));
  const sorted=rounds.filter(r=>r.ts<=Date.now()).sort((a,b)=>a.ts-b.ts);
- let win=0,clean=0;
- const update=(d,value,ts)=>{d.best=Math.max(d.best,value);if(value>=d.target&&d.earnedAt===null)d.earnedAt=ts;};
+ let win=0,clean=0,loss=0,noGameBao=0,noBao=0,bonuses=0,wins=0;
  const cumulative=[0];
  sorted.forEach((g,i)=>{
-  const t=g.stats;win=t.won?win+1:0;clean=t.fouls===0?clean+1:0;
-  update(defs[0],win,g.ts);update(defs[1],clean,g.ts);update(defs[2],Number(t.bonuses)||0,g.ts);update(defs[3],win,g.ts);
-  cumulative.push(cumulative[i]+(t.won?1:0));
-  if(i>=39){const end=i+1,recent=cumulative[end]-cumulative[end-20],prior=cumulative[end-20]-cumulative[end-40];update(defs[4],(recent-prior)*5,g.ts);}
+  const t=g.stats,rebound=t.won&&loss>=5?1:0;
+  win=t.won?win+1:0;loss=t.won?0:loss+1;clean=t.fouls===0?clean+1:0;
+  // Two-player games do not advance or reset the eligible Bao streaks.
+  if(t.baoEligibleGames){noGameBao=t.baoGame===0?noGameBao+1:0;noBao=t.baoGame===0&&t.baoBonus===0?noBao+1:0;}
+  bonuses+=Number(t.bonuses)||0;wins+=t.won?1:0;cumulative.push(wins);
+  const end=i+1,improvement=i>=39?(cumulative[end]-2*cumulative[end-20]+cumulative[end-40])*5:0;
+  const metrics={games:end,wins,winStreak:win,cleanStreak:clean,roundBonus:Number(t.bonuses)||0,bonuses,perfect:t.won&&t.bonuses>0&&t.fouls===0?1:0,noGameBao,noBao,improvement,rebound};
+  for(const a of awards){const value=metrics[a.key];a.best=Math.max(a.best,value);if(value>=a.target&&a.earnedAt===null)a.earnedAt=g.ts;}
  });
- return {awards:defs,games:sorted.length};
+ return {awards,games:sorted.length};
 }
 function renderAchievements(){
  const rounds=profileRoomCache.flatMap(room=>room.rounds);
  const {awards,games}=computeAchievements(rounds),count=awards.filter(a=>a.earnedAt!==null).length;
  $('achievementCount').textContent=`${count} / ${awards.length} unlocked`;
  $('awardTabBtn').textContent='Awards'+(count?' · '+count:'');
- $('achievementCards').innerHTML=awards.map((a,i)=>{
-  const unlocked=a.earnedAt!==null;
-  const progress=i===4&&games<40?`${games}/40 games`:`${Math.min(a.target,a.best)} / ${a.target}${a.unit}`;
-  const bar=i===4&&games<40?games/40:Math.min(1,a.best/a.target);
+ $('awardFilter').value=awardFilter;
+ const card=a=>{
+  const unlocked=a.earnedAt!==null,needsHistory=a.key==='improvement'&&games<40;
+  const progress=needsHistory?`${games}/40 games`:`${Math.min(a.target,a.best)} / ${a.target}${a.unit}`;
+  const bar=needsHistory?games/40:Math.min(1,a.best/a.target);
   return `<div class="awardCard ${unlocked?'earned':''}"><div class="awardIcon">${a.icon}</div><div class="awardBody"><div class="awardHead"><b>${a.name}</b><span class="awardBadge">${unlocked?'UNLOCKED':'LOCKED'}</span></div><p>${a.text}</p><div class="awardBar"><i style="width:${bar*100}%"></i></div><small>${unlocked?'Earned '+new Date(a.earnedAt).toLocaleDateString('en-SG'):progress}</small></div></div>`;
- }).join('');
+ };
+ $('achievementCards').innerHTML=AWARD_GROUPS.map(group=>{
+  const list=awards.filter(a=>a.group===group),visible=list.filter(a=>awardFilter==='all'||(a.earnedAt!==null)===(awardFilter==='unlocked'));
+  return visible.length?`<section class="awardGroup"><div class="awardGroupHead"><h4>${group}</h4><span>${list.filter(a=>a.earnedAt!==null).length}/${list.length}</span></div>${visible.map(card).join('')}</section>`:'';
+ }).join('')||'<p class="profileGraphEmpty">No matching achievements yet.</p>';
 }
 function updateOpponentOptions(){
  const options=rosterState.profiles.filter(p=>p.id!==profileDetailId),tags=shortTags();
@@ -458,8 +558,8 @@ function renderPlayerAnalytics(){
 }
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
- if(profileDetailId!==profileId){profilePeriod='all';profileView='overview';profileOpponent='';comparisonScope='shared';}
- profileDetailId=profileId;profileLoading=true;profileRoomCache=[];opponentCache=null;opponentReadToken++;
+ if(profileDetailId!==profileId){profilePeriod='all';profileView='overview';profileOpponent='';comparisonScope='shared';awardFilter='all';}
+ profileDetailId=profileId;loadProfilePhoto(p);profileLoading=true;profileRoomCache=[];opponentCache=null;opponentReadToken++;
  $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'')+(p.archivedAt?' · ARCHIVED':'');
  $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
  $('profileDetailHint').textContent='Loading linked sessions…';

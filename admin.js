@@ -362,6 +362,8 @@ async function confirmAdminDeletion(){
    if(profile?.rosterId)updates[`rosters/${profile.rosterId}/profiles/${d.id}`]=null;
    // Archive and clear the profile's old history index without altering any room's scoring events.
    if(globalPlayerSessions[d.id])updates['playerSessions/'+d.id]=null;
+   // Photo is removed atomically with the profile, not retained in the trash backup.
+   updates['playerAvatars/'+d.id]=null;
   }
   await fb.dbAPI.update(fb.dbAPI.ref(fb.db),updates);
   $('adminDeleteDialog').close();pendingDeletion=null;
