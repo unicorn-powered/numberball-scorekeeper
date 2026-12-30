@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.8</title>
+<title>Number Ball — Live Scorekeeper v1.0.9</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -883,11 +883,57 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 .rosterPlayerName .archivedTag{display:block!important;width:max-content;margin:3px 0 0}
 @media(max-width:370px){.leagueRow{gap:7px;padding:9px 8px}.leagueRank{flex-basis:28px}.leagueRow .leagueArrow{display:none}.leaguePlayer b{font-size:13px}.leagueFilters{gap:6px}.leagueFilters select{font-size:11px;padding:8px 6px}}
 
+
+/* V1.0.9 — session recovery, settlement status, historical edits and awards */
+.savedRoomBadge.settledRoomBadge{color:#d8c3ff;border-color:#785e9a;background:#282039}
+.savedRoomBadge.openRoomBadge{color:#a8eabb;border-color:#315d46;background:#163024}
+#appShell .sessionEndedNotice{flex-wrap:wrap}
+#appShell .sessionEndedNotice.isSettled{background:linear-gradient(100deg,#29223d,#191d2c);border-color:#7564a2}
+#appShell .sessionEndedNotice.isSettled .endTick{color:#dac3ff;background:#45365d}
+#appShell .sessionEndedNotice.isSettled b{color:#d9c3ff}
+#appShell .sessionEndedNotice .endStatusCopy{flex:1;min-width:110px}
+#appShell .sessionEndedNotice .endReadOnly{margin-left:0}
+#appShell .sessionEndedNotice .reopenBtn{background:#1b3627;border:1px solid #698b56;color:#c7ffad;font-size:12px;font-weight:850;padding:9px 12px;border-radius:9px;min-height:37px}
+#appShell .sessionEndedNotice .reopenBtn[hidden]{display:none!important}
+#appShell .billReviewBanner{margin:5px 0 9px;padding:9px 12px;border:1px solid #77613b;background:#28231a;color:#eed49f;border-radius:10px;font-size:11px}
+#appShell .billReviewBanner[hidden]{display:none!important}
+.settlementStateCard{background:#14241c;border:1px solid #426749;margin:12px 0;padding:12px;border-radius:12px;display:grid;gap:9px}
+.settlementStateCard b{font-size:15px;color:#b6f494}.settlementStateCard p{font-size:12px;color:#a8b9ac;line-height:1.45;margin:0}
+.settlementStateCard .primary,.settlementStateCard .secondary{width:100%;font-size:12px;min-height:42px}
+.settlementStateCard button[hidden]{display:none!important}
+.roundLogItem{gap:7px}
+.roundLogItem>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.roundEditBtn{font-size:11px;font-weight:850;border:1px solid #3c5a4a;background:#152a21;color:#aef398;padding:6px 9px;border-radius:7px;min-height:34px;flex-shrink:0}
+.correctedTag{color:#dabb82;font-weight:800}
+.correctionDialog{width:min(560px,calc(100vw - 18px))}
+.correctionPanel{padding:12px;background:#121e28;border:1px solid #344553;border-radius:11px;margin:12px 0}
+.correctionPanel small{display:block;color:#a5b6c5;font-size:11px;margin-bottom:5px;font-weight:750}
+.correctionPanel strong{display:block;color:#e7f1fb;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.correctionPanel.preview{background:#15271f;border-color:#48694a}.correctionPanel.preview strong{color:#c6f3ad}
+.correctionAudit{max-height:145px;overflow:auto;border:1px solid #30424e;border-radius:10px;padding:2px 9px}
+.correctionAudit>div{padding:9px 0;border-bottom:1px solid #293b47;display:grid;gap:4px}.correctionAudit>div:last-child{border:0}
+.correctionAudit b{font-size:11px;color:#d0dfeb}.correctionAudit small{font-size:11px;color:#aab9c5;overflow-wrap:anywhere}
+.profileViewTabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.profileViewTabs button{font-size:10px}
+.awardSummary{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}.awardSummary h3{font-size:15px;margin:0}
+.awardSummary strong{color:#c9f69f;font-size:12px}
+.awardCard{display:flex;gap:12px;padding:13px 12px;border:1px solid #33414e;border-radius:12px;background:#101a23;margin:8px 0}
+.awardCard.earned{border-color:#55774b;background:linear-gradient(125deg,#203321,#111e25)}
+.awardIcon{width:43px;height:43px;flex:0 0 43px;background:#222e3a;border:1px solid #3a4b5b;border-radius:12px;display:grid;place-items:center;font-size:23px;filter:grayscale(.65)}
+.awardCard.earned .awardIcon{filter:none;background:#334731;border-color:#6f8b53}
+.awardBody{min-width:0;flex:1}.awardHead{display:flex;align-items:center;justify-content:space-between;gap:6px}.awardHead b{font-size:14px;color:#eaf3fa}
+.awardBadge{font-size:9px;letter-spacing:.05em;color:#93a5b5;font-weight:800;white-space:nowrap}.awardCard.earned .awardBadge{color:#b8f58d}
+.awardBody p{font-size:11px;color:#aabcc9;margin:5px 0 8px;line-height:1.4}
+.awardBody small{font-size:10px;color:#b5c7b8;display:block;margin-top:5px}
+.awardBar{height:5px;border-radius:5px;background:#2b3a45;overflow:hidden}.awardBar i{height:100%;display:block;background:#8ab76b;border-radius:5px}
+@media(max-width:420px){#appShell .sessionEndedNotice .endReadOnly{font-size:10px}#appShell .sessionEndedNotice .reopenBtn{padding:8px 9px;font-size:11px} .roundEditBtn{padding:5px 6px;font-size:10px}.roundLogAmount{font-size:11px}}
+@media(max-width:360px){.profileViewTabs{grid-template-columns:repeat(3,minmax(0,1fr))}.profileViewTabs button{font-size:11px}.awardCard{padding:10px 8px;gap:7px}.awardIcon{width:35px;height:35px;flex-basis:35px;font-size:19px}}
+
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.8</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.9</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -905,14 +951,14 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.8</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.9</span></div>
   <button type="button" id="statsBtn" class="v1StatsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ <span>Stats</span></button>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
       <button type="button" id="settlementBtn">▤ <span>Settlement</span></button>
       <button type="button" id="orderBtn">↕ <span>Player order</span></button>
       <button type="button" id="settingsBtn">⚙ <span>Session settings</span></button>
-      <div class="menuDivider"></div><button type="button" id="endSessionBtn" class="endSessionMenuBtn">■ End session</button>
+      <div class="menuDivider"></div><button type="button" id="endSessionBtn" class="endSessionMenuBtn">■ End session</button><button type="button" id="reopenSessionMenuBtn" hidden>↻ Reopen session</button><button type="button" id="settlementStatusBtn" hidden>✓ Settlement status</button>
     </div>
   </details>
 </div>
@@ -925,9 +971,10 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
     </div>
     <div class="v1FoulPool"><span>FOUL POOL</span><strong id="poolStat">0</strong></div>
   </div>
-  <div id="sessionEndedNotice" class="sessionEndedNotice" role="status" hidden><span class="endTick">✓</span><span><b>SESSION ENDED</b><small id="sessionEndedCount">0 completed games</small></span><span class="endReadOnly">Scoring locked</span></div>
+  <div id="sessionEndedNotice" class="sessionEndedNotice" hidden><span class="endTick">✓</span><span class="endStatusCopy" role="status"><b id="sessionEndedTitle">SESSION ENDED</b><small id="sessionEndedCount">0 completed games</small><small id="sessionEndReadOnly" class="endReadOnly">Pending settlement</small></span><button type="button" id="reopenSessionBtn" class="reopenBtn">↻ Reopen</button></div>
   <div class="rateStrip" aria-label="Current payout rates"><span><i class="rateDot gameDot"></i> Game <strong id="scoreGameRate">2</strong></span><span><i class="rateDot bonusDot"></i> Bonus <strong id="scoreBonusRate">1</strong></span><span><i class="rateDot foulDot"></i> Foul <strong id="scoreFoulRate">1</strong></span></div>
 </section>
+<p id="sessionBillReview" class="billReviewBanner" role="status" hidden>Table bill retained after reopening. Review it in Settlement before closing payments.</p>
 <div class="v1PlayArea">
   <div class="v1PlayerColumn">
 <div class="v1PlayerHeading"><div><span class="v1SectionKicker">THE TABLE</span><h2 id="scorePlayerHeading">Who's scoring?</h2></div><span class="v1SelectGuide" id="scorePlayerGuide">Tap a player</span></div>
@@ -988,7 +1035,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><div class="profileSubActions"><button type="button" id="profileReloadBtn" class="rosterRefresh" aria-label="Refresh player history">↻ Refresh</button><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div></div>
 <p class="muted profileNote" id="profileNote" hidden></p>
 <div class="profilePeriod" role="group" aria-label="Player statistics date range"><button type="button" class="profilePeriodBtn active" data-profile-period="all">All</button><button type="button" class="profilePeriodBtn" data-profile-period="today">Today</button><button type="button" class="profilePeriodBtn" data-profile-period="week">This week</button><button type="button" class="profilePeriodBtn" data-profile-period="month">This month</button></div>
-<div class="profileViewTabs" role="group" aria-label="Player profile sections"><button type="button" class="active" data-profile-view="overview" aria-pressed="true">Overview</button><button type="button" data-profile-view="performance" aria-pressed="false">Performance</button><button type="button" data-profile-view="bao" aria-pressed="false">Bao</button><button type="button" data-profile-view="compare" aria-pressed="false">Vs Player</button></div>
+<div class="profileViewTabs" role="group" aria-label="Player profile sections"><button type="button" class="active" data-profile-view="overview" aria-pressed="true">Overview</button><button type="button" data-profile-view="performance" aria-pressed="false">Performance</button><button type="button" data-profile-view="bao" aria-pressed="false">Bao</button><button type="button" data-profile-view="compare" aria-pressed="false">Vs Player</button><button type="button" id="awardTabBtn" data-profile-view="awards" aria-pressed="false">Awards</button></div>
 <div id="profileLoadState" class="profileLoadState" role="status" hidden></div>
 <section data-profile-panel="overview">
 <div id="profileSummary" class="profileSummary" aria-label="Player performance summary"></div>
@@ -1026,6 +1073,11 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div id="profileCompareResult"></div>
 <p class="rosterNote">Shared games include 3 and 4-player tables, where another player may win. The 1v1 filter includes only two-player tables. Career mode compares each player's own completed games, with direct transfers still limited to shared games. Bao averages use eligible 3/4-player games only.</p>
 </section>
+<section data-profile-panel="awards" hidden>
+<div class="awardSummary"><h3>Career achievements</h3><strong id="achievementCount">0 / 5 unlocked</strong></div>
+<div id="achievementCards"></div>
+<p class="rosterNote">Based on completed games in available career history, independent of the date filter above. Corrections can change earned achievements. Comeback Kid is earned when any two consecutive 20-game windows show at least a 10-point win-rate improvement.</p>
+</section>
 <div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
 <dialog id="joinSessionDialog" class="joinDialog"><form id="joinForm" novalidate><div class="modalhead"><div><div class="eyebrow">EXISTING SESSION</div><h2>Join a table</h2></div><button type="button" class="close" data-close="joinSessionDialog" aria-label="Close">✕</button></div>
 <p class="muted">Enter a six-character room code. Older eight-character codes still work.</p><label class="field" for="joinCode">Room code</label><input id="joinCode" type="text" maxlength="8" minlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required>
@@ -1044,7 +1096,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="statsTableWrap"><table class="playerStatsTable"><thead><tr><th scope="col">Player</th><th scope="col">Game</th><th scope="col">Bonus</th><th scope="col">Foul</th></tr></thead><tbody id="statsRows"></tbody><tfoot><tr id="statsTotals"></tr></tfoot></table></div>
 <div class="baoStatsHeader"><div><h3>🎁 Bao given away</h3><p class="muted">Times a player paid the whole Game or Bonus for somebody else. Only sole-payer Bao counts; 2-player payments do not.</p></div></div>
 <div class="statsTableWrap"><table class="playerStatsTable baoStatsTable"><thead><tr><th scope="col">Player paying</th><th scope="col">Game Bao</th><th scope="col">Bonus Bao</th></tr></thead><tbody id="baoRows"></tbody><tfoot><tr id="baoTotals"></tr></tfoot></table></div>
-<div class="roundStatsHeader"><div><h3>🎱 Game-by-game</h3><p class="muted">Tap a game to see every player's results and the actions recorded in that round, including who paid Bao. Fouls go to the table pool, not player winnings.</p></div><span class="small" id="roundStatsCount"></span></div>
+<div class="roundStatsHeader"><div><h3>🎱 Game-by-game</h3><p class="muted" id="roundEditHint">Tap a game to review recorded actions.</p></div><span class="small" id="roundStatsCount"></span></div>
 <div id="roundStats" class="roundStats" aria-label="Game-by-game statistics"></div>
 <div class="modalbtns"><button class="primary" type="button" data-close="statsDialog">Done</button></div></dialog>
 <dialog id="orderDialog" class="orderDialog" aria-labelledby="orderTitle"><div class="modalhead"><div><div class="eyebrow">TABLE ROTATION</div><h2 id="orderTitle">Player order</h2></div><button type="button" class="close" data-close="orderDialog" aria-label="Close player order">✕</button></div>
@@ -1058,20 +1110,33 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <label class="field" for="foulRate">Foul rate</label><div class="stepper"><button class="stepbtn" type="button" data-step-target="foulRate" data-step="-1">−</button><input id="foulRate" type="number" inputmode="numeric" min="0" max="10000" step="1" required><button class="stepbtn" type="button" data-step-target="foulRate" data-step="1">+</button></div>
 <div id="nameFields"></div><div class="notice">Whole numbers only. Changing the player count resets results after confirmation. Editing rates recalculates all recorded results. Manual adjustments stay fixed.</div><div class="modalbtns"><button class="secondary" type="button" data-close="settingsDialog">Cancel</button><button class="primary" type="submit">Save settings</button></div></form><div class="settingsDanger"><span class="small">Reset results for this room</span><button type="button" id="resetBtn" class="dangerText">Reset session</button></div></dialog>
 <dialog id="manualDialog"><form id="manualForm"><div class="modalhead"><h2>Adjustment</h2><button type="button" class="close" data-close="manualDialog" aria-label="Close">✕</button></div><div class="two"><div><label class="field" for="manualFrom">From</label><select id="manualFrom"></select></div><div><label class="field" for="manualTo">To</label><select id="manualTo"></select></div></div><label class="field" for="manualAmount">Value</label><div class="stepper"><button class="stepbtn" type="button" data-step-target="manualAmount" data-step="-1">−</button><input id="manualAmount" type="number" inputmode="numeric" min="1" max="10000" step="1" required value="5"><button class="stepbtn" type="button" data-step-target="manualAmount" data-step="1">+</button></div><label class="field" for="manualReason">Note (optional)</label><input id="manualReason" maxlength="70" placeholder="Optional"><div class="modalbtns"><button class="secondary" type="button" data-close="manualDialog">Cancel</button><button class="primary" type="submit">Record adjustment</button></div></form></dialog>
+<dialog id="correctionDialog" class="correctionDialog" aria-labelledby="correctionTitle">
+<form id="correctionForm"><div class="modalhead"><div><div class="eyebrow" id="correctionGameLabel">HISTORICAL RESULT</div><h2 id="correctionTitle">Edit result</h2></div><button type="button" class="close" data-close="correctionDialog" aria-label="Close edit">✕</button></div>
+<div class="correctionPanel"><small>Original recorded result</small><strong id="correctionOriginal"></strong></div>
+<label class="field" id="correctionActorLabel" for="correctionActor">Winner / recipient</label><select id="correctionActor"></select>
+<div id="correctionModeWrap"><label class="field" for="correctionMode">Payment mode</label><select id="correctionMode"><option value="all">All opponents</option><option value="bao">Bao · one payer</option></select></div>
+<div id="correctionPayerWrap"><label class="field" id="correctionPayerLabel" for="correctionPayer">Bao payer</label><select id="correctionPayer"></select></div>
+<div id="correctionQtyWrap" hidden><label class="field" for="correctionQty">Foul count</label><div class="stepper"><button type="button" class="stepbtn" data-step-target="correctionQty" data-step="-1">−</button><input id="correctionQty" type="number" min="1" max="50" step="1" inputmode="numeric"><button type="button" class="stepbtn" data-step-target="correctionQty" data-step="1">+</button></div></div>
+<div id="correctionManualWrap" hidden><label class="field" for="correctionAmount">Adjustment amount ($)</label><input id="correctionAmount" type="number" min="1" max="10000" step="1" inputmode="numeric"><label class="field" for="correctionReason">Adjustment note</label><input id="correctionReason" maxlength="70"></div>
+<div class="correctionPanel preview"><small>Corrected result · current rates</small><strong id="correctionPreview"></strong></div>
+<details id="correctionAuditSection" hidden><summary>Previous corrections</summary><div class="correctionAudit" id="correctionAudit"></div></details>
+<p class="muted">The action type, game number and original time cannot change. Scores, Bao, foul pool and statistics recalculate.</p><p class="formError" id="correctionError" role="alert" hidden></p>
+<div class="modalbtns"><button class="secondary" type="button" data-close="correctionDialog">Cancel</button><button class="primary" type="submit" id="correctionSubmit">Review correction</button></div></form></dialog>
 <dialog id="confirmDialog"><div class="modalhead"><h2 id="confirmTitle">Confirm</h2><button type="button" class="close" data-close="confirmDialog">✕</button></div><p class="notice" id="confirmText"></p><div class="modalbtns"><button class="secondary" type="button" data-close="confirmDialog">Cancel</button><button class="primary" type="button" id="confirmYes">Confirm</button></div></dialog>
 <dialog id="settlementDialog" class="settlementDialog"><div class="modalhead"><div><div class="eyebrow">END OF SESSION</div><h2>Table settlement</h2></div><button type="button" class="close" data-close="settlementDialog" aria-label="Close">✕</button></div>
 <p class="settlelead">Select who paid the bill. Fouls cover table fees first. If the foul pool exceeds the bill, each player pays their proportional share and keeps their own excess.</p>
 <div class="tableBillForm"><div class="two"><div><label class="field" for="tableCost">Total table bill ($)</label><input id="tableCost" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 21.00"></div><div><label class="field" for="tablePayer">Who paid first?</label><select id="tablePayer"></select></div></div><div class="tableBillActions"><button type="button" class="primary" id="tableSaveBtn">Save table bill</button><button type="button" class="secondary" id="tableClearBtn">Clear</button></div><div class="billSyncState" id="tableSaveState" role="status"></div></div>
 <div class="surplusRuleNotice" id="surplusRuleNotice" hidden><b>✓ Surplus returned to each player</b><p>Table bill is divided by recorded foul percentage. Each player keeps their own excess (or receives a refund if already collected). No surplus is paid to another player.</p></div><div class="settlestats settleFour"><div class="settlebox"><span>Game / bonus movement</span><strong id="settleMovement">$0</strong></div><div class="settlebox"><span>Foul pool</span><strong id="settlePool">$0</strong></div><div class="settlebox"><span>Total table bill</span><strong id="settleBill">—</strong></div><div class="settlebox"><span id="settleSplitLabel">Remaining after fouls</span><strong id="settleSplit">—</strong></div></div>
-<section class="settlesection"><h3>Who pays whom</h3><div id="settleLines"></div></section>
+<section class="settlesection"><h3 id="settleTransfersHeading">Who pays whom</h3><div id="settleLines"></div></section>
 <section class="settlesection"><h3>Each player's breakdown</h3><div id="settleBreakdown"></div></section>
 <section class="settlesection"><h3>Foul pool · Table fees</h3><div id="settleFouls"></div></section>
 <div class="notice" id="settleNotice">Game and bonus balances are netted between players.</div>
+<div class="settlementStateCard"><b id="settlementStateTitle">Live · not ended</b><p id="settlementStateDetail"></p><button type="button" id="markSettledBtn" class="primary" disabled>✓ Mark settled</button><button type="button" id="undoSettledBtn" class="secondary" hidden>↻ Undo settled status</button></div>
 <p class="settleExportHint">Copy a clean payment message for your group, or download a printable report.</p>
 <div class="settletools"><button class="secondary" type="button" id="copyBtn">Copy message</button><button class="secondary" type="button" id="exportBtn">Download report</button></div><div class="settleExtraExports"><span>For your records:</span><button class="textExport" type="button" id="exportCsvBtn">Settlement CSV</button><span aria-hidden="true">·</span><button class="textExport" type="button" id="exportEventsBtn">Detailed event log CSV</button></div>
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.8" defer></script>
+<script src="./app.js?v=1.0.9" defer></script>
 </body>
 </html>
