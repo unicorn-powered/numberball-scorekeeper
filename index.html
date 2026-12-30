@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.6</title>
+<title>Number Ball — Live Scorekeeper v1.0.7</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -774,7 +774,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
   #activityPanel.v1Activity{min-height:370px}
   #players.v1Players .player{min-height:125px}
 }
-/* V1.0.6 — compact administrator entry and dedicated stats action. */
+/* V1.0.7 — compact administrator entry and dedicated stats action. */
 .sessionsScreen .homeBrand{display:flex;align-items:center;min-width:0}
 .sessionsScreen .homeBrandCopy{min-width:0;flex:1}
 .homeAdminBtn{margin-left:auto;flex-shrink:0;background:#14201a;border:1px solid #354f3e;border-radius:11px;padding:10px 13px;color:#b9f8aa;text-decoration:none;font-size:12px;font-weight:850;white-space:nowrap;min-height:42px;display:inline-flex;align-items:center;justify-content:center}
@@ -798,7 +798,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
  .sessionsScreen .homeBrand .muted{font-size:11px}
 }
 
-/* V1.0.6 — persistent end-of-session state */
+/* V1.0.7 — persistent end-of-session state */
 #appShell .v1MenuPanel .menuDivider{height:1px;background:#2f4439;margin:5px 4px}
 #appShell .v1MenuPanel .endSessionMenuBtn{color:#ffb7ab;background:#291a1a;border:1px solid #643e37;font-weight:900}
 #appShell .v1MenuPanel .endSessionMenuBtn:hover{background:#3f2424}
@@ -818,11 +818,46 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 .endedRoomBadge{background:#173c2b!important;color:#b7ff9d!important;border-color:#39724a!important}
 @media(max-width:700px){body:has(#appShell:not([hidden]) .scoreDock.sessionLocked){padding-bottom:35px}}
 @media(max-width:420px){#appShell .sessionEndedNotice{padding:10px 12px;gap:8px}#appShell .endReadOnly{font-size:10px}}
+
+/* V1.0.7 — mobile player analytics */
+.profileViewTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:15px 0 10px;padding:4px;border:1px solid #2e3e4a;background:#0b141c;border-radius:12px}
+.profileViewTabs button{border:1px solid transparent;border-radius:8px;min-height:42px;font-size:11px;font-weight:850;padding:7px 3px;background:transparent;color:#aabecb}
+.profileViewTabs button.active{border-color:#83bd53;color:#caff9c;background:#213722}
+.profileSubActions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.profileSubActions button{white-space:nowrap}
+.profileDialog .baoMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.profileDialog .baoMetrics .rosterMetric:nth-child(-n+2) strong{color:#ff9cb2}
+.profileDialog .baoMetrics .rosterMetric:nth-child(n+3) strong{color:#a1f94b}
+.profileDialog [data-profile-panel][hidden],.profileDialog #profileLoadState[hidden]{display:none!important}
+.profileTrendCard,.compareRows,.baoOpponentGroup{background:#101922;border:1px solid #31404d;border-radius:12px;padding:4px 12px}
+.trendRow{padding:12px 0;border-bottom:1px solid #293b47}
+.trendRow:last-child,.compareRow:last-child{border-bottom:0}
+.trendRow>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:7px;font-size:12px}
+.trendRow>div:first-child span{font-size:10px;font-weight:750;white-space:nowrap}
+.trendValues{display:flex;gap:16px;align-items:baseline;font-size:15px;color:#92a3b2;margin-top:5px;font-variant-numeric:tabular-nums}
+.trendValues strong{font-size:23px;color:#e7f2fb}
+.trendGood{color:#a1f94b!important}.trendBad{color:#ff9cb2!important}
+.profileInsight{margin:10px 0 13px;font-size:12px;color:#aab9c8;line-height:1.5}
+.baoOpponent{padding:10px 0}.baoOpponent+.baoOpponent{border-top:1px solid #283b46}
+.baoOpponent>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px}
+.baoOpponent b{overflow-wrap:anywhere}.baoOpponent span{white-space:nowrap;color:#a6b7c4;font-variant-numeric:tabular-nums}
+.baoBar{height:5px;background:#273948;border-radius:6px;overflow:hidden;margin-top:7px}.baoBar i{display:block;height:100%;background:#bba2fb;border-radius:6px}
+.baoOpponentGroup.given .baoBar i{background:#d785a2}
+.profileCompareControls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:13px 0}
+.profileCompareControls label{min-width:0;color:#a4b4c5;font-size:11px;font-weight:700}
+.profileCompareControls select{margin-top:6px;width:100%;min-width:0;font-size:12px;padding:10px 7px}
+.compareHead,.compareRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);text-align:center;align-items:center;gap:4px}
+.compareHead{margin:18px 0 6px}.compareHead strong{font-size:18px;color:#b5e98a;overflow-wrap:anywhere}.compareHead strong:last-child{color:#bba2fb}.compareHead span{color:#99a8b8;font-size:11px;font-weight:850}
+.compareCaption{text-align:center;font-size:11px;color:#9eb2c3;margin-bottom:12px}
+.compareRow{border-bottom:1px solid #293d49;padding:12px 0;font-variant-numeric:tabular-nums}.compareRow strong{font-size:15px;white-space:nowrap}.compareRow span{font-size:11px;color:#acbdca;line-height:1.3}.compareRow{border-bottom:1px solid #293d49}
+.profileLoadState{padding:22px 8px;text-align:center;color:#b6c4ce;font-size:13px}
+@media(max-width:420px){.profileViewTabs button{font-size:10px}.profileCompareControls{grid-template-columns:1fr}.compareRow strong{font-size:13px}.compareHead strong{font-size:15px}.profileTrendCard,.compareRows{padding:4px 8px}}
+
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.6</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.7</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -839,7 +874,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.6</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.7</span></div>
   <button type="button" id="statsBtn" class="v1StatsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ <span>Stats</span></button>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
@@ -908,19 +943,48 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <dialog id="profileAddDialog" class="joinDialog"><form id="profileAddForm"><div class="modalhead"><h2>Add player</h2><button type="button" class="close" data-close="profileAddDialog">✕</button></div><p class="muted">Registered name is permanent. You can change their nickname anytime.</p><label class="field" for="profileNewName">Player name</label><input id="profileNewName" maxlength="28" required autocomplete="off" placeholder="e.g. Peter"><p class="formError" id="profileError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileAddDialog">Cancel</button><button class="primary" type="submit" id="profileAddSubmit">Add player</button></div></form></dialog>
 <dialog id="profileEditDialog" class="joinDialog"><form id="profileEditForm"><div class="modalhead"><div><div class="eyebrow">EDIT PROFILE</div><h2>Edit player</h2></div><button type="button" class="close" data-close="profileEditDialog">✕</button></div><label class="field" for="profileEditName">Registered name · locked</label><input id="profileEditName" maxlength="28" readonly autocomplete="off"><label class="field" for="profileEditNickname">Nickname · editable</label><input id="profileEditNickname" maxlength="28" autocomplete="off" placeholder="Optional nickname"><label class="field" for="profileEditNote">Note (optional)</label><input id="profileEditNote" maxlength="100" autocomplete="off" placeholder="A little about this player"><p class="rosterNote">Registered names are permanent. Nicknames appear only on player scoreboard cards. Stats, Bao and settlements always use registered names.</p><p class="formError" id="profileEditError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileEditDialog">Cancel</button><button class="primary" type="submit" id="profileEditSubmit">Save profile</button></div></form></dialog>
 <dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div><div class="eyebrow">PLAYER PROFILE <span id="profileShortCode"></span></div><h2 id="profileDetailName">Player</h2></div><button type="button" class="close" data-close="profileDialog">✕</button></div>
-<div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div>
+<div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><div class="profileSubActions"><button type="button" id="profileReloadBtn" class="rosterRefresh" aria-label="Refresh player history">↻ Refresh</button><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div></div>
 <p class="muted profileNote" id="profileNote" hidden></p>
 <div class="profilePeriod" role="group" aria-label="Player statistics date range"><button type="button" class="profilePeriodBtn active" data-profile-period="all">All</button><button type="button" class="profilePeriodBtn" data-profile-period="today">Today</button><button type="button" class="profilePeriodBtn" data-profile-period="week">This week</button><button type="button" class="profilePeriodBtn" data-profile-period="month">This month</button></div>
+<div class="profileViewTabs" role="group" aria-label="Player profile sections"><button type="button" class="active" data-profile-view="overview" aria-pressed="true">Overview</button><button type="button" data-profile-view="performance" aria-pressed="false">Performance</button><button type="button" data-profile-view="bao" aria-pressed="false">Bao</button><button type="button" data-profile-view="compare" aria-pressed="false">Vs Player</button></div>
+<div id="profileLoadState" class="profileLoadState" role="status" hidden></div>
+<section data-profile-panel="overview">
 <div id="profileSummary" class="profileSummary" aria-label="Player performance summary"></div>
 <div class="profileSectionTitle"><h3>Per-game averages</h3><span>Based on completed games</span></div>
 <div id="profileAverages" class="profileAverages"></div>
-<div class="profileSectionTitle"><h3>Career totals</h3><span>Selected period</span></div>
+<div class="profileSectionTitle"><h3 id="profileTotalsHeading">Career totals</h3><span>Selected period</span></div>
 <div id="profileLifetime" class="rosterMetrics"></div>
+<div class="profileSectionTitle"><h3>Bao totals</h3><span>3 / 4 players only</span></div>
+<div id="profileBaoOverview" class="rosterMetrics baoMetrics"></div>
 <div class="profileSectionTitle"><h3>Money breakdown</h3><span>SGD</span></div>
 <div id="profileFinance" class="profileFinance"></div>
 <div class="profileChartCard"><div class="profileChartHead"><h3>🎱 Game record</h3><span>Wins vs losses</span></div><div id="profileWinGraph" class="profileGraph" role="img" aria-label="Games won and lost chart"></div></div>
 <div class="profileChartCard"><div class="profileChartHead"><h3>📈 Net after fouls</h3><span>Cumulative game money minus recorded foul fees</span></div><div id="profileNetGraph" class="profileGraph" role="img" aria-label="Net winnings over time chart"></div></div>
-<div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Each room’s game results less recorded foul charges.</p></div><button type="button" class="rosterRefresh" id="profileReloadBtn">↻ Refresh</button></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Win rate = wins ÷ completed games. Bonuses/game, fouls/game and net/game use completed games as the denominator. Net includes game winnings, bonuses, adjustments and recorded foul charges, before final table-bill splitting or surplus refunds. Date filters use your device’s local time. Older sessions require an Admin import.</p><div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
+<div class="roundStatsHeader"><div><h3>Recent sessions</h3><p class="muted">Each room’s game results less recorded foul charges.</p></div></div><div id="profileSessionHistory" class="rosterSessionHistory"></div><p class="rosterNote">Win rate = wins ÷ completed games. Per-game averages use completed rounds only, based on completion date; totals include all recorded actions, including an unfinished round. Net includes game winnings, bonuses, adjustments and recorded foul charges, before final table-bill splitting or surplus refunds. Date filters use your device’s local time. Older sessions require an Admin import.</p></section>
+<section data-profile-panel="performance" hidden>
+<div class="profileSectionTitle"><h3>Performance trend</h3><span>Completed games</span></div>
+<p class="profileInsight" id="profileTrendHint"></p>
+<div id="profileTrend" class="profileTrendCard"></div>
+<div class="profileSectionTitle"><h3>Personal records</h3><span>Selected period</span></div>
+<div id="profileRecords" class="rosterMetrics baoMetrics"></div>
+<p class="rosterNote">Streaks are based on consecutive completed games in the selected date range. Incomplete rounds do not count. Bao per-game metrics and Game Bao streaks use only 3/4-player games. A 1v1 game cannot give Bao. Rates and net amounts use the current saved session rates.</p>
+</section>
+<section data-profile-panel="bao" hidden>
+<div class="profileSectionTitle"><h3>Bao record</h3><span>Selected period</span></div>
+<div id="profileBaoSummary" class="rosterMetrics baoMetrics"></div>
+<div class="profileSectionTitle"><h3>Bao money</h3><span>SGD</span></div><div id="profileBaoMoney" class="profileFinance"></div>
+<div class="profileSectionTitle"><h3>Game Bao given to</h3></div><div id="profileGameGiven" class="baoOpponentGroup given"></div>
+<div class="profileSectionTitle"><h3>Bonus Bao given to</h3></div><div id="profileBonusGiven" class="baoOpponentGroup given"></div>
+<div class="profileSectionTitle"><h3>Game Bao received from</h3></div><div id="profileGameReceived" class="baoOpponentGroup"></div>
+<div class="profileSectionTitle"><h3>Bonus Bao received from</h3></div><div id="profileBonusReceived" class="baoOpponentGroup"></div>
+<p class="rosterNote">Only sole-payer events in 3 or 4-player games count as Bao. Ordinary 2-player payments are excluded. Amounts reflect recalculated game and bonus rates. Guest names are grouped by saved name.</p>
+</section>
+<section data-profile-panel="compare" hidden>
+<div class="profileCompareControls"><label>Opponent<select id="profileOpponent"><option value="">Choose a player…</option></select></label><label>Compare<select id="profileComparisonScope"><option value="shared">Shared games only</option><option value="career">Overall career</option><option value="duel">1v1 games only</option></select></label></div>
+<div id="profileCompareResult"></div>
+<p class="rosterNote">Shared games include 3 and 4-player tables, where another player may win. The 1v1 filter includes only two-player tables. Career mode compares each player's own completed games, with direct transfers still limited to shared games. Bao averages use eligible 3/4-player games only.</p>
+</section>
+<div class="modalbtns"><button class="primary" type="button" data-close="profileDialog">Done</button></div></dialog>
 <dialog id="joinSessionDialog" class="joinDialog"><form id="joinForm" novalidate><div class="modalhead"><div><div class="eyebrow">EXISTING SESSION</div><h2>Join a table</h2></div><button type="button" class="close" data-close="joinSessionDialog" aria-label="Close">✕</button></div>
 <p class="muted">Enter a six-character room code. Older eight-character codes still work.</p><label class="field" for="joinCode">Room code</label><input id="joinCode" type="text" maxlength="8" minlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required>
 <p class="formError" id="joinError" role="alert" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="joinSessionDialog">Cancel</button><button class="primary" id="joinBtn" type="submit">Join room</button></div></form></dialog>
@@ -966,6 +1030,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.6" defer></script>
+<script src="./app.js?v=1.0.7" defer></script>
 </body>
 </html>

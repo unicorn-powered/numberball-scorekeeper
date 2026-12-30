@@ -177,6 +177,7 @@ async function initSavedRoster(){
 async function ensurePlayerDirectory(){if(!rosterState.unsubscribe)await initSavedRoster();if(!rosterState.code)throw Error('Player directory is unavailable.');}
 function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));for(let i=0;i<300;i++){const bytes=new Uint32Array(3);crypto.getRandomValues(bytes);const code=Array.from(bytes,x=>String.fromCharCode(65+x%26)).join('');if(!used.has(code))return code;}throw Error('Could not allocate player tag');}
 let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
+let profileView='overview', profileLoading=false, profileOpponent='', comparisonScope='shared', opponentCache=null, opponentReadToken=0;
 const profileMoney=n=>(n<0?'−':'')+'$'+Math.abs(Number(n)||0).toLocaleString('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2});
 const profileSignedMoney=n=>(n>0?'+':'')+profileMoney(n);
 function setupRoster(){
@@ -208,8 +209,12 @@ function setupRoster(){
   catch(err){$('profileEditError').textContent=firebaseError(err);$('profileEditError').hidden=false;}finally{b.disabled=false;}
  };
  document.querySelectorAll('[data-profile-period]').forEach(b=>b.onclick=()=>{
-  profilePeriod=b.dataset.profilePeriod;renderPlayerAnalytics();
+  profilePeriod=b.dataset.profilePeriod;if(!profileLoading)renderPlayerAnalytics();
  });
+ document.querySelectorAll('[data-profile-view]').forEach(b=>b.onclick=()=>setProfileView(b.dataset.profileView));
+ $('profileOpponent').onchange=()=>{profileOpponent=$('profileOpponent').value;opponentCache=null;opponentReadToken++;renderComparison();};
+ $('profileComparisonScope').onchange=()=>{comparisonScope=$('profileComparisonScope').value;renderComparison();};
+
 }
 function periodStart(period,now=new Date()){
  const d=new Date(now);d.setHours(0,0,0,0);
@@ -219,28 +224,147 @@ function periodStart(period,now=new Date()){
  return -Infinity;
 }
 function profileHistoryTotals(profileId,roomData,createdAt=0){
- const players=Array.isArray(roomData.players)?roomData.players:Object.values(roomData.players||{});
+ const players=(Array.isArray(roomData.players)?roomData.players:Object.values(roomData.players||{})).filter(Boolean);
  const player=players.find(p=>p.profileId===profileId);if(!player)return null;
  const rates={bonus:Number(roomData.rates?.bonus??1),game:Number(roomData.rates?.game??2),foul:Number(roomData.rates?.foul??1)};
  const events=Array.isArray(roomData.events)?roomData.events:Object.values(roomData.events||{});
- const records=[];
+ const records=[],rounds=[];let round=[];
  for(const e of events){
   if(!e||!['game','bonus','foul','manual'].includes(e.kind))continue;
   const v=valuedEvent(e,rates,players);
-  const rawTs=Date.parse(e.time||'');const ts=Number.isFinite(rawTs)?rawTs:Number(createdAt)||Date.now();
+  const rawTs=Date.parse(e.time||'');const ts=Number.isFinite(rawTs)?rawTs:Number(createdAt)||0;
   const won=e.kind==='game'&&e.actor===player.id;
-  const bao=players.length>2&&(e.kind==='game'||e.kind==='bonus')&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]===player.id&&e.actor!==player.id;
-  // Non-foul results are player-to-player transfers; fouls contribute to
-  // the table pool rather than to another player's balance. Deduct them
-  // explicitly so profile net = game/bonus/adjustments - recorded fouls.
+  const actor=players.find(p=>p.id===e.actor);
+  const payer=Array.isArray(e.payers)&&e.payers.length===1?players.find(p=>p.id===e.payers[0]):null;
+  const bao=players.length>2&&['game','bonus'].includes(e.kind)&&actor&&payer&&actor.id!==payer.id;
+  const given=bao&&payer.id===player.id,received=bao&&actor.id===player.id;
+  const counter=given?actor:received?payer:null;
+  const baoAmount=bao?Math.abs(Number(v.deltas?.[payer.id])||0):0;
   const gameNet=e.kind==='foul'?0:Number(v.deltas?.[player.id]||0);
   const foulCost=e.kind==='foul'&&e.actor===player.id?Number(v.poolDelta)||0:0;
-  records.push({ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,baoGame:bao&&e.kind==='game'?1:0,baoBonus:bao&&e.kind==='bonus'?1:0,gameNet,foulCost,net:gameNet-foulCost});
+  // A direct payment to/from this player, attributed to the actual payer.
+  // Recalculated values are used; foul charges are never player-to-player.
+  const transfers=[];
+  if(actor&&e.kind!=='foul'){
+   if(actor.id===player.id){
+    for(const other of players.filter(q=>q.id!==player.id)){
+     const n=-(Number(v.deltas?.[other.id])||0);
+     if(n>0)transfers.push({id:other.profileId||null,amount:n});
+    }
+   }else if(gameNet<0)transfers.push({id:actor.profileId||null,amount:gameNet});
+  }
+  const record={ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,baoGame:given&&e.kind==='game'?1:0,baoBonus:given&&e.kind==='bonus'?1:0,baoGameReceived:received&&e.kind==='game'?1:0,baoBonusReceived:received&&e.kind==='bonus'?1:0,baoAmount,baoCounter:counter?{id:counter.profileId||null,name:counter.name}:null,transfers,gameNet,foulCost,net:gameNet-foulCost};
+  record.baoEligibleGames=e.kind==='game'&&players.length>2?1:0;
+  records.push(record);round.push(record);
+  // Ledger is appended in scoring order; each Game win ends one round.
+  // Do not treat an unfinished round as a completed game for trends.
+  if(e.kind==='game'){rounds.push({ts,records:round,stats:sumProfileRecords(round)});round=[];}
  }
- return {player,records};
+ return {player,records,rounds,players};
 }
-const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,baoGame:0,baoBonus:0,gameNet:0,foulCost:0,net:0});
+const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,baoEligibleGames:0,baoGame:0,baoBonus:0,baoGameReceived:0,baoBonusReceived:0,gameNet:0,foulCost:0,net:0});
 function sumProfileRecords(records){const stats=emptyProfileStats();for(const r of records)for(const k of Object.keys(stats))stats[k]+=Number(r[k]||0);return stats;}
+function selectedProfileRounds(rooms){const from=periodStart(profilePeriod),now=Date.now();return rooms.flatMap(r=>r.rounds.filter(g=>g.ts>=from&&g.ts<=now).map(g=>({...g,room:r.room}))).sort((a,b)=>a.ts-b.ts);}
+function sumRounds(rounds){return sumProfileRecords(rounds.flatMap(r=>r.records));}
+function setProfileView(view){
+ profileView=view;
+ document.querySelectorAll('[data-profile-view]').forEach(b=>{const active=b.dataset.profileView===view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+ document.querySelectorAll('[data-profile-panel]').forEach(panel=>panel.hidden=panel.dataset.profilePanel!==view||profileLoading);
+ if(view==='compare')renderComparison();
+}
+function metricCards(items){return items.map(([label,value])=>`<div class="rosterMetric"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`).join('');}
+function baoMetricCards(t){return metricCards([['Game Bao given',t.baoGame],['Bonus Bao given',t.baoBonus],['Game Bao received',t.baoGameReceived],['Bonus Bao received',t.baoBonusReceived]]);}
+function renderBaoProfile(records,total){
+ $('profileBaoSummary').innerHTML=baoMetricCards(total);
+ const money=(test)=>records.reduce((s,r)=>s+(test(r)?r.baoAmount:0),0);
+ $('profileBaoMoney').innerHTML=[
+ ['Game Bao paid',money(r=>r.baoGame),false],['Bonus Bao paid',money(r=>r.baoBonus),false],
+ ['Game Bao received',money(r=>r.baoGameReceived),true],['Bonus Bao received',money(r=>r.baoBonusReceived),true]
+ ].map(([label,amount,positive])=>`<div><span>${label}</span><strong class="${positive?'positive':'negative'}">${profileSignedMoney(positive?amount:-amount)}</strong></div>`).join('');
+ for(const [kind,given,target] of [['game',true,'profileGameGiven'],['bonus',true,'profileBonusGiven'],['game',false,'profileGameReceived'],['bonus',false,'profileBonusReceived']]){
+  const key=kind==='game'?(given?'baoGame':'baoGameReceived'):(given?'baoBonus':'baoBonusReceived');
+  const map=new Map();
+  for(const r of records){if(!r[key]||!r.baoCounter)continue;const c=r.baoCounter, id=c.id||'guest:'+c.name;const name=rosterState.profiles.find(p=>p.id===c.id)?.name||c.name||'Unknown';const row=map.get(id)||{name,count:0,money:0};row.count++;row.money+=r.baoAmount;map.set(id,row);}
+  const sorted=[...map.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+  const max=sorted[0]?.count||1;
+  $(target).innerHTML=sorted.length?sorted.map(r=>`<div class="baoOpponent"><div><b>${escapeHtml(r.name)}</b><span>${r.count} · ${profileMoney(r.money)}</span></div><div class="baoBar"><i style="width:${100*r.count/max}%"></i></div></div>`).join(''):'<p class="profileGraphEmpty">No Bao recorded.</p>';
+ }
+}
+function renderProfilePerformance(){
+ const rounds=selectedProfileRounds(profileRoomCache), n=rounds.length;
+ const recent=rounds.slice(-20),prior=rounds.slice(-40,-20);
+ const a=sumRounds(prior),b=sumRounds(recent);
+ const rate=(t,k,scale=1)=>{const denom=k.startsWith('bao')?t.baoEligibleGames:t.games;return denom?t[k]/denom*scale:null;};
+ const format=(v,unit)=>v==null?'—':unit==='%'?v.toFixed(0)+'%':unit==='$'?profileSignedMoney(v):v.toFixed(2);
+ const items=[['Win rate','won','%',true],['Bonuses / game','bonuses','',true],['Fouls / game','fouls','',false],['Game Bao given / eligible game','baoGame','',false],['Bonus Bao given / eligible game','baoBonus','',false],['Net / game','net','$',true]];
+ $('profileTrendHint').textContent=n>=40?'Last 20 completed games vs previous 20.':n>20?`Last 20 completed games vs previous ${prior.length} (smaller sample).`:`Latest ${recent.length} completed games · need ${40-n} more for a 20-vs-20 comparison.`;
+ $('profileTrend').innerHTML=n?items.map(([label,key,unit,higher])=>{
+  const x=rate(a,key,unit==='%'?100:1), y=rate(b,key,unit==='%'?100:1);
+  const delta=x==null||y==null?null:y-x,good=delta!==null&&Math.abs(delta)>0.000001&&(higher?delta>0:delta<0);
+  const bad=delta!==null&&Math.abs(delta)>0.000001&&!good;
+  const change=delta==null?(x==null&&prior.length?'Not applicable':'No baseline'):Math.abs(delta)<0.000001?'Unchanged':(delta>0?'+':'−')+(unit==='%'?Math.abs(delta).toFixed(1)+' pp':unit==='$'?profileMoney(Math.abs(delta)):Math.abs(delta).toFixed(2));
+  return `<div class="trendRow"><div><b>${label}</b><span class="${good?'trendGood':bad?'trendBad':'muted'}">${change}</span></div><div class="trendValues"><span>${format(x,unit)}</span><span aria-hidden="true">→</span><strong>${format(y,unit)}</strong></div></div>`;
+ }).join(''):'<p class="profileGraphEmpty">Complete a game to see your performance.</p>';
+ let win=0,clean=0,noBao=0,maxWin=0,maxClean=0,maxNoBao=0,mostBonus=0;
+ for(const {stats:t} of rounds){win=t.won?win+1:0;clean=t.fouls===0?clean+1:0;if(t.baoEligibleGames)noBao=t.baoGame===0?noBao+1:0;maxWin=Math.max(maxWin,win);maxClean=Math.max(maxClean,clean);maxNoBao=Math.max(maxNoBao,noBao);mostBonus=Math.max(mostBonus,t.bonuses);}
+ const sessions=new Map();for(const r of rounds){const list=sessions.get(r.room)||[];list.push(r);sessions.set(r.room,list);}
+ const sessionStats=[...sessions.values()].map(sumRounds);
+ $('profileRecords').innerHTML=metricCards([['Best win streak',n?maxWin:'—'],['Best foul-free streak',n?maxClean:'—'],['Best No Game Bao streak',rounds.some(r=>r.stats.baoEligibleGames)?maxNoBao:'—'],['Most bonuses in a game',n?mostBonus:'—'],['Most wins in a session',n?Math.max(...sessionStats.map(t=>t.won)):'—'],['Best session net',n?profileSignedMoney(Math.max(...sessionStats.map(t=>t.net))):'—']]);
+}
+function updateOpponentOptions(){
+ const options=rosterState.profiles.filter(p=>p.id!==profileDetailId),tags=shortTags();
+ $('profileOpponent').innerHTML='<option value="">Choose a player…</option>'+options.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${escapeHtml(tags[p.id]||'')}</option>`).join('');
+ if(!options.some(p=>p.id===profileOpponent))profileOpponent='';
+ $('profileOpponent').value=profileOpponent;$('profileComparisonScope').value=comparisonScope;
+}
+async function readProfileRooms(profileId){
+ const fb=await ensureFirebase();
+ const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'playerSessions/'+profileId));
+ const all=Object.entries(snap.val()||{}).filter(([room,meta])=>validRoomCode(room)&&meta?.createdAt).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+ const entries=all.slice(0,100),rooms=[];let errors=0;
+ for(let i=0;i<entries.length;i+=10){
+  const batch=await Promise.all(entries.slice(i,i+10).map(async([room,meta])=>{
+   try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room+'/data'));if(!snap.exists()){errors++;return null;}const raw=snap.val(),t=profileHistoryTotals(profileId,raw,meta.createdAt);return t?{room,createdAt:Number(meta.createdAt)||0,raw,...t}:null;}
+   catch(e){errors++;return null;}
+  }));rooms.push(...batch.filter(Boolean));
+ }
+ return {rooms,errors,truncated:all.length>100};
+}
+async function loadComparisonOpponent(id){
+ const token=++opponentReadToken;
+ opponentCache={id,loading:true};
+ try{const result=await readProfileRooms(id);if(token!==opponentReadToken||profileOpponent!==id)return;opponentCache={id,...result};}
+ catch(e){if(token!==opponentReadToken||profileOpponent!==id)return;opponentCache={id,error:true};}
+ renderComparison();
+}
+function renderComparison(){
+ const el=$('profileCompareResult');if(profileLoading)return;
+ if(!profileOpponent){el.innerHTML='<p class="profileGraphEmpty">Select an opponent to compare your results.</p>';return;}
+ const me=rosterState.profiles.find(p=>p.id===profileDetailId),other=rosterState.profiles.find(p=>p.id===profileOpponent);if(!me||!other){el.innerHTML='<p class="profileGraphEmpty">Player no longer available. Refresh profiles.</p>';return;}
+ const career=comparisonScope==='career';
+ if(career&&opponentCache?.id!==other.id){el.innerHTML='<p class="profileGraphEmpty">Loading opponent history…</p>';loadComparisonOpponent(other.id);return;}
+ if(career&&opponentCache?.loading){el.innerHTML='<p class="profileGraphEmpty">Loading opponent history…</p>';return;}
+ if(career&&opponentCache?.error){el.innerHTML='<p class="profileGraphEmpty">Could not load opponent history. Refresh and try again.</p>';return;}
+ const shared=profileRoomCache.filter(r=>r.players.some(p=>p.profileId===other.id)&&(comparisonScope!=='duel'||r.players.length===2));
+ const sharedOther=shared.map(r=>({room:r.room,...profileHistoryTotals(other.id,r.raw,r.createdAt)}));
+ const aShared=selectedProfileRounds(shared),bShared=selectedProfileRounds(sharedOther);
+ const ar=career?selectedProfileRounds(profileRoomCache):aShared,br=career?selectedProfileRounds(opponentCache.rooms):bShared;
+ const a=sumRounds(ar),b=sumRounds(br);
+ const row=(label,x,y,better=null,format=v=>v==null?'—':String(v))=>{
+  const both=x!=null&&y!=null,winA=both&&better!==null&&(better?x>y:x<y),winB=both&&better!==null&&(better?y>x:y<x);
+  return `<div class="compareRow"><strong class="${winA?'trendGood':''}">${format(x)}</strong><span>${label}</span><strong class="${winB?'trendGood':''}">${format(y)}</strong></div>`;
+ };
+ const rate=(t,k)=>{const denom=k.startsWith('bao')?t.baoEligibleGames:t.games;return denom?t[k]/denom:null;},dec=v=>v==null?'—':v.toFixed(2),pct=v=>v==null?'—':Math.round(v*100)+'%';
+ const valid=ar.length||br.length;
+ const direct=(r,key,opp)=>r.flatMap(g=>g.records).filter(x=>x[key]&&x.baoCounter?.id===opp).length;
+ const netDirect=aShared.flatMap(g=>g.records).reduce((s,r)=>s+r.transfers.filter(t=>t.id===other.id).reduce((n,t)=>n+t.amount,0),0);
+ el.innerHTML=`<div class="compareHead"><strong>${escapeHtml(me.name)}</strong><span>VS</span><strong>${escapeHtml(other.name)}</strong></div><p class="compareCaption">${career?'Overall career · independent game totals':`${ar.length} shared completed game${ar.length===1?'':'s'} · ${new Set(ar.map(r=>r.room)).size} session${new Set(ar.map(r=>r.room)).size===1?'':'s'}`}</p>`+
+ (career&&opponentCache.errors?'<p class="compareCaption">Some opponent sessions could not be loaded.</p>':'')+
+ (career&&opponentCache.truncated?'<p class="compareCaption">Opponent: latest 100 linked sessions.</p>':'')+
+ (!valid?'<p class="profileGraphEmpty">No completed games for this comparison.</p>':`
+ <div class="compareRows">${row('Games played',a.games,b.games)}${row('Games won',a.won,b.won,career?null:true)}${row('Win rate',rate(a,'won'),rate(b,'won'),true,pct)}${row('Bonuses / game',rate(a,'bonuses'),rate(b,'bonuses'),true,dec)}${row('Fouls / game',rate(a,'fouls'),rate(b,'fouls'),false,dec)}${row('Game Bao / eligible game',rate(a,'baoGame'),rate(b,'baoGame'),null,dec)}${row('Bonus Bao / eligible game',rate(a,'baoBonus'),rate(b,'baoBonus'),null,dec)}${row('Net / game',rate(a,'net'),rate(b,'net'),true,v=>v==null?'—':profileSignedMoney(v))}</div>`)+
+ (aShared.length?`<div class="profileSectionTitle"><h3>Direct record</h3><span>${aShared.length} shared games</span></div><div class="compareRows">${row('Game Bao given to other',direct(aShared,'baoGame',other.id),direct(bShared,'baoGame',me.id),false)}${row('Bonus Bao given to other',direct(aShared,'baoBonus',other.id),direct(bShared,'baoBonus',me.id),false)}${row('Direct net transfer',netDirect,-netDirect,null,profileSignedMoney)}</div><p class="rosterNote">Direct net covers recorded game, bonus and adjustment transfers between these two players only, not fouls or table settlement. All results here use completed rounds and the selected date range.</p>`:'');
+}
 function bucketFor(ts){const d=new Date(ts);const dd=String(d.getDate()).padStart(2,'0'),mm=String(d.getMonth()+1).padStart(2,'0');
  if(profilePeriod==='all')return {key:`${d.getFullYear()}-${mm}`,label:`${mm}/${String(d.getFullYear()).slice(-2)}`};
  if(profilePeriod==='today')return {key:`${d.getFullYear()}-${mm}-${dd} ${String(d.getHours()).padStart(2,'0')}`,label:`${String(d.getHours()).padStart(2,'0')}:00`};
@@ -269,49 +393,51 @@ function renderPlayerAnalytics(){
  const from=periodStart(profilePeriod),now=Date.now();
  const rooms=profileRoomCache.map(r=>({...r,filtered:r.records.filter(x=>x.ts>=from&&x.ts<=now)})).filter(r=>r.filtered.length||(profilePeriod==='all'));
  const records=rooms.flatMap(r=>r.filtered).sort((a,b)=>a.ts-b.ts);
- const total=sumProfileRecords(records);const rate=total.games?Math.round(total.won/total.games*100):0;
+ const total=sumProfileRecords(records),completed=sumRounds(selectedProfileRounds(profileRoomCache));
  const winPct=total.games?Math.min(100,Math.max(0,Math.round(100*total.won/total.games))):0;
- const ratio=(n,digits=2)=>total.games?(n/total.games).toLocaleString('en-SG',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
+ const ratio=(n,digits=2)=>completed.games?(n/completed.games).toLocaleString('en-SG',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
  const netClass=total.net<0?'negative':total.net>0?'positive':'neutral';
  $('profileSummary').innerHTML=`<div class="profileNetHero ${netClass}"><span class="profileHeroLabel">NET AFTER FOULS</span><strong>${profileSignedMoney(total.net)}</strong><small>Game + bonus + adjustments − recorded foul fees</small></div><div class="profileWinHero"><div class="profileWinRing" style="--win-rate:${winPct}%"><span>${total.games?winPct+'%':'—'}</span></div><div><b>Win rate</b><small>${total.won} win${total.won===1?'':'s'} · ${total.games-total.won} loss${total.games-total.won===1?'':'es'}</small></div></div>`;
  const averages=[
-  {label:'Bonuses / game',value:ratio(total.bonuses),cls:'bonus',detail:`${total.bonuses} bonuses`},
-  {label:'Fouls / game',value:ratio(total.fouls),cls:'foul',detail:`${total.fouls} fouls`},
-  {label:'Net / game',value:total.games?profileSignedMoney(total.net/total.games):'—',cls:netClass,detail:'Including fouls'}
+  {label:'Bonuses / game',value:ratio(completed.bonuses),cls:'bonus',detail:`${completed.bonuses} in completed games`},
+  {label:'Fouls / game',value:ratio(completed.fouls),cls:'foul',detail:`${completed.fouls} in completed games`},
+  {label:'Net / game',value:completed.games?profileSignedMoney(completed.net/completed.games):'—',cls:completed.net<0?'negative':completed.net>0?'positive':'neutral',detail:'Including fouls'}
  ];
  $('profileAverages').innerHTML=averages.map(a=>`<div class="profileAvgCard ${a.cls}"><span>${a.label}</span><strong>${a.value}</strong><small>${a.detail}</small></div>`).join('');
- const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bao given',total.baoGame+total.baoBonus]];
- $('profileLifetime').innerHTML=items.map(([label,value])=>`<div class="rosterMetric"><span>${label}</span><strong>${value}</strong></div>`).join('');
+ const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Games lost',total.games-total.won],['Bonuses',total.bonuses],['Fouls',total.fouls]];
+ $('profileTotalsHeading').textContent=profilePeriod==='all'?'Career totals':'Period totals';
+ $('profileLifetime').innerHTML=metricCards(items);
+ $('profileBaoOverview').innerHTML=baoMetricCards(total);
+ renderBaoProfile(records,total);
+ renderProfilePerformance();
+ if(profileView==='compare')renderComparison();
  $('profileFinance').innerHTML=`<div><span>Game, bonus & adjustments</span><strong class="${total.gameNet<0?'negative':''}">${profileSignedMoney(total.gameNet)}</strong></div><div><span>Recorded foul charges</span><strong class="negative">−${profileMoney(total.foulCost)}</strong></div><div class="profileFinanceTotal"><span>Net after fouls</span><strong class="${netClass}">${profileSignedMoney(total.net)}</strong></div>`;
  const bins=profileBuckets(records);$('profileWinGraph').innerHTML=graphWinLoss(bins);$('profileNetGraph').innerHTML=graphNet(bins);
  $('profileSessionHistory').innerHTML=rooms.length?rooms.sort((a,b)=>b.createdAt-a.createdAt).map(r=>{const t=sumProfileRecords(r.filtered);const d=new Date(r.createdAt);return `<div class="rosterHistoryRow"><div><b>${escapeHtml(r.room)}</b><small>${d.toLocaleDateString('en-SG')} · ${t.won}/${t.games} wins · ${t.bonuses} bonus · ${t.fouls} fouls</small></div><strong class="${t.net<0?'minus':''}">${profileSignedMoney(t.net)}</strong></div>`;}).join(''):'<p class="rosterNoPlayers">No linked games in this period.</p>';
 }
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
- if(profileDetailId!==profileId)profilePeriod='all';profileDetailId=profileId;
+ if(profileDetailId!==profileId){profilePeriod='all';profileView='overview';profileOpponent='';comparisonScope='shared';}
+ profileDetailId=profileId;profileLoading=true;profileRoomCache=[];opponentCache=null;opponentReadToken++;
  $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'');
- $('profileSummary').innerHTML='';$('profileAverages').innerHTML='';$('profileFinance').innerHTML='';
  $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
- $('profileDetailHint').textContent='Results from linked sessions';
- $('profileLifetime').innerHTML='<div class="rosterLoading">Loading session history…</div>';
- $('profileWinGraph').innerHTML='';$('profileNetGraph').innerHTML='';$('profileSessionHistory').innerHTML='';
+ $('profileDetailHint').textContent='Loading linked sessions…';
+ $('profileLoadState').hidden=false;$('profileLoadState').textContent='Loading player history…';
+ updateOpponentOptions();setProfileView(profileView);
  if(!$('profileDialog').open)$('profileDialog').showModal();
  const token=++profileReadToken,code=rosterState.code;
- let entries=[],rooms=[],errors=0;
  try{
-  const fb=await ensureFirebase();
-  const indexSnap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'playerSessions/'+profileId));
-  entries=Object.entries(indexSnap.val()||{}).filter(([room,meta])=>validRoomCode(room)&&meta?.createdAt).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0)).slice(0,100);
-  for(let i=0;i<entries.length;i+=10){
-  const batch=await Promise.all(entries.slice(i,i+10).map(async([room,meta])=>{
-   try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room+'/data'));if(!snap.exists())return null;const t=profileHistoryTotals(profileId,snap.val(),meta.createdAt);return t?{room,createdAt:Number(meta.createdAt)||0,...t}:null;}
-   catch(e){errors++;return null;}
-  }));rooms.push(...batch.filter(Boolean));if(token!==profileReadToken||code!==rosterState.code)return;
- }}catch(e){errors++;}
- if(token!==profileReadToken||code!==rosterState.code)return;
- profileRoomCache=rooms;
- $('profileDetailHint').textContent=(errors?`${errors} session(s) unavailable. Try Refresh.`:`${rooms.length} linked session${rooms.length===1?'':'s'}${entries.length>=100?' · latest 100':''}`);
- renderPlayerAnalytics();
+  const result=await readProfileRooms(profileId);
+  if(token!==profileReadToken||code!==rosterState.code)return;
+  profileRoomCache=result.rooms;profileLoading=false;$('profileLoadState').hidden=true;
+  $('profileDetailHint').textContent=`${result.rooms.length} linked session${result.rooms.length===1?'':'s'}${result.truncated?' · latest 100':''}${result.errors?` · ${result.errors} unavailable`:''}`;
+  renderPlayerAnalytics();setProfileView(profileView);
+ }catch(e){
+  if(token!==profileReadToken||code!==rosterState.code)return;
+  profileLoading=false;$('profileDetailHint').textContent='Could not load player history';
+  $('profileLoadState').textContent='History unavailable. Tap Refresh to retry.';
+  profileLoading=true;
+ }
 }
 
 // Compare event histories per active room. We deliberately ignore the first live

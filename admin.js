@@ -105,7 +105,7 @@ async function loadAll(){
   rooms=Object.entries(incoming).filter(([id,r])=>r&&typeof r==='object').map(([code,r])=>normaliseRoom(code,r)).sort((a,b)=>b.latest-a.latest);
   const rosterData=rostersSnap.val()||{};
   rosters=Object.entries(rosterData).filter(([id,r])=>r&&typeof r==='object').map(([id,r])=>({id,name:String(r.name||'Players'),raw:r}));
-  profiles=Object.entries(profilesSnap.val()||{}).filter(([id,p])=>p&&p.name).map(([id,p])=>({id,name:String(p.name),nickname:String(p.nickname||''),note:String(p.note||''),shortCode:String(p.shortCode||''),rosterId:rosters.find(r=>r.raw.profiles?.[id])?.id||null,rosterName:rosters.some(r=>r.raw.profiles?.[id])?'Imported player':'Shared player'}));
+  profiles=Object.entries(profilesSnap.val()||{}).filter(([id,p])=>p&&p.name).map(([id,p])=>({id,name:String(p.name),nickname:String(p.nickname||''),note:String(p.note||''),createdAt:Number(p.createdAt)||0,shortCode:String(p.shortCode||''),rosterId:rosters.find(r=>r.raw.profiles?.[id])?.id||null,rosterName:rosters.some(r=>r.raw.profiles?.[id])?'Imported player':'Shared player'}));
   globalPlayerSessions=sessionIndexSnap.val()||{};
   authorised=true;$('loginScreen').hidden=true;$('dashboard').hidden=false;
   $('adminSignedEmail').textContent=user.email||'Approved admin';
@@ -136,9 +136,9 @@ function adminPlayerName(player){
 }
 function renderRooms(){
  const query=$('adminSearch').value.trim().toLowerCase(),start=periodStart($('adminPeriod').value);
- const filtered=rooms.filter(r=>r.createdAt>=start&&(!query||r.code.toLowerCase().includes(query)||r.players.some(p=>adminPlayerName(p).toLowerCase().includes(query))));
+ const filtered=rooms.filter(r=>r.createdAt>=start&&(!query||r.code.toLowerCase().includes(query)||r.players.some(p=>adminPlayerName(p).toLowerCase().includes(query))||dt(r.createdAt).toLowerCase().includes(query)));
  $('roomsCount').textContent=filtered.length+' of '+rooms.length+' rooms';
- $('adminRooms').innerHTML=filtered.length?filtered.map(r=>`<button type="button" class="card ${r.code===activeRoom?'active':''}" data-room="${escapeHtml(r.code)}"><span class="cardTop"><strong class="code">${escapeHtml(r.code)}</strong><span class="date">${escapeHtml(dt(r.createdAt))}</span></span><span class="names">${escapeHtml(r.players.map(adminPlayerName).join(' · ')||'No player names')}</span><span class="cardMeta">${r.gameCount} game${r.gameCount===1?'':'s'} · ${r.bonusCount} bonus · ${r.foulCount} fouls · ${r.events.length} actions</span><span class="view">View full session →</span></button>`).join(''):'<div class="empty">No sessions match this filter.</div>';
+ $('adminRooms').innerHTML=filtered.length?filtered.map(r=>`<div class="adminRecord"><button type="button" class="card ${r.code===activeRoom?'active':''}" data-room="${escapeHtml(r.code)}"><span class="cardTop"><strong class="code">${escapeHtml(r.code)}</strong><span class="date">${escapeHtml(dt(r.createdAt))}</span></span><span class="names">${escapeHtml(r.players.map(adminPlayerName).join(' · ')||'No player names')}</span><span class="cardMeta">${r.gameCount} game${r.gameCount===1?'':'s'} · ${r.bonusCount} bonus · ${r.foulCount} fouls · ${r.events.length} actions</span><span class="roomStatus ${r.raw?.data?.endedAt?'ended':''}">${r.raw?.data?.endedAt?'ENDED':'NOT ENDED'}</span><span class="view">View full session →</span></button><button type="button" class="recordDelete" data-delete-room="${escapeHtml(r.code)}" aria-label="Delete session ${escapeHtml(r.code)}">Archive &amp; delete</button></div>`).join(''):'<div class="empty">No sessions match this filter.</div>';
 }
 function renderRoomDetail(code){
  const r=rooms.find(x=>x.code===code);if(!r)return;
@@ -185,9 +185,9 @@ function profileTotals(p,start){
  return {totals,sessions:sessions.sort((a,b)=>b.createdAt-a.createdAt),linkedRooms:linked.length};
 }
 function renderProfiles(){
- const q=$('adminPlayerSearch').value.trim().toLowerCase();const filtered=profiles.filter(p=>p.name.toLowerCase().includes(q)||p.nickname.toLowerCase().includes(q)||p.shortCode.toLowerCase().includes(q));
+ const q=$('adminPlayerSearch').value.trim().toLowerCase();const filtered=profiles.filter(p=>p.name.toLowerCase().includes(q)||p.nickname.toLowerCase().includes(q)||p.shortCode.toLowerCase().includes(q)||p.id.toLowerCase().includes(q));
  $('profilesCount').textContent=filtered.length+' of '+profiles.length+' profiles';
- $('adminProfiles').innerHTML=filtered.length?filtered.map(p=>`<button type="button" class="playerCard ${p.id===activeProfile?'active':''}" data-profile="${escapeHtml(p.id)}"><span class="tag">${escapeHtml(p.shortCode||'PLAYER')}</span><span class="playerName">${escapeHtml(p.name)}</span><span class="playerNote">${rooms.filter(r=>r.players.some(x=>x.profileId===p.id)).length} linked sessions</span><span class="view">View history →</span></button>`).join(''):'<div class="empty">No players match this search.</div>';
+ $('adminProfiles').innerHTML=filtered.length?filtered.map(p=>`<div class="adminRecord"><button type="button" class="playerCard ${p.id===activeProfile?'active':''}" data-profile="${escapeHtml(p.id)}"><span class="tag">${escapeHtml(p.shortCode||'PLAYER')}</span><span class="playerName">${escapeHtml(p.name)}</span><span class="playerNote">${rooms.filter(r=>r.players.some(x=>x.profileId===p.id)).length} linked sessions</span><span class="view">View history →</span></button><button type="button" class="recordDelete" data-delete-profile="${escapeHtml(p.id)}" aria-label="Delete player ${escapeHtml(p.name)}">Archive &amp; delete</button></div>`).join(''):'<div class="empty">No players match this search.</div>';
 }
 function renderProfileDetail(id){
  const p=profiles.find(p=>p.id===id);if(!p)return;
@@ -195,7 +195,7 @@ function renderProfileDetail(id){
  const info=profileTotals(p,periodStart($('adminPlayerPeriod').value)),t=info.totals;
  const winrate=t.games?Math.round(t.wins/t.games*100):0;
  const rows=info.sessions.map(s=>`<tr><td><button type="button" class="secondary" data-room-from-profile="${escapeHtml(s.room)}">${escapeHtml(s.room)}</button><small style="display:block;color:var(--muted)">${escapeHtml(dt(s.createdAt))}</small></td><td>${s.games}</td><td>${s.wins}</td><td>${s.bonuses}</td><td>${s.fouls}</td><td class="${s.net<0?'negative':'positive'}">${escapeHtml(signed(s.net))}</td></tr>`).join('');
- el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete profile</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Bao given</small><strong>${t.baoGame+t.baoBonus}</strong></div><div class="detailCell"><small>Game Bao</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
+ el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete profile</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Game Bao given</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao given</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
  $('closePlayerDetail').onclick=()=>{el.hidden=true;activeProfile=null;renderProfiles();};
  $('renamePlayerDetail').onclick=()=>openRenameProfile(p.id);
  $('deletePlayerDetail').onclick=()=>openDeleteConfirm('profile',p.id);
@@ -283,26 +283,31 @@ async function saveRenamedProfile(e){
  }catch(error){err.textContent=safeError(error);err.hidden=false;}
  finally{btn.disabled=false;$('renameCancel').disabled=false;}
 }
-let pendingDeletion=null;
+let pendingDeletion=null,deleteBusy=false;
 function openDeleteConfirm(kind,id){
- if(!authorised)return;
+ if(!authorised||deleteBusy)return;
  const item=kind==='room'?rooms.find(r=>r.code===id):profiles.find(p=>p.id===id);
  if(!item)return;
  pendingDeletion={kind,id,expected:kind==='room'?id:item.name,revision:kind==='room'?Number(item.raw?.data?.revision||0):null};
  const label=kind==='room'?'session '+id:'profile '+item.name;
  $('deleteTitle').textContent='Delete '+(kind==='room'?'session':'profile');
  $('deleteExplain').textContent=kind==='room'?`This permanently removes ${label} from live rooms. All scores and recorded actions in that room are deleted from the live app. An admin-only archive is saved first. Do not delete a room while people are scoring.`:`This removes ${label} from everyone's player list. Existing sessions and scoring history are NOT deleted, but the player will no longer have an active profile. An admin-only archive is saved first.`;
- $('deleteTyped').value='';$('deleteTyped').placeholder=pendingDeletion.expected;
+ $('deleteTarget').innerHTML=kind==='room'?
+  `<strong>${escapeHtml(id)}</strong><span>${escapeHtml(item.players.map(adminPlayerName).join(' · '))}</span><span>${escapeHtml(dt(item.createdAt))} · ${item.gameCount} completed games · ${item.raw?.data?.endedAt?'Ended':'Not ended'}</span>`:
+  `<strong>${escapeHtml(item.name)} ${item.shortCode?'· '+escapeHtml(item.shortCode):''}</strong><span>${rooms.filter(r=>r.players.some(p=>p.profileId===id)).length} linked sessions · Created ${escapeHtml(dt(item.createdAt))}</span><span>Profile ID: ${escapeHtml(id)}</span>`;
+ $('deleteAcknowledged').checked=false;$('deleteAcknowledged').disabled=false;
  $('deleteConfirm').disabled=true;$('deleteError').hidden=true;$('adminDeleteDialog').showModal();
 }
 async function confirmAdminDeletion(){
- const d=pendingDeletion;if(!d||!authorised||$('deleteTyped').value.trim()!==d.expected)return;
+ const d=pendingDeletion;if(!d||!authorised||deleteBusy||!$('deleteAcknowledged').checked)return;
+ deleteBusy=true;$('deleteAcknowledged').disabled=true;
  const btn=$('deleteConfirm');btn.disabled=true;$('deleteCancel').disabled=true;$('deleteError').hidden=true;
  try{
   const fb=await getFirebase();const user=fb.auth.currentUser;if(!user)throw Error('Sign in again.');
   const path=d.kind==='room'?'rooms/'+d.id:'players/'+d.id;
   const latest=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,path));
   if(!latest.exists())throw Error('Already deleted. Refresh Admin.');
+  if(d.kind==='profile'&&String(latest.val()?.name||'')!==d.expected)throw Error('This profile was renamed. Refresh Admin and review before deleting.');
   if(d.kind==='room'&&Number(latest.val()?.data?.revision||0)!==d.revision)throw Error('This room received new results since you opened it. Refresh Admin and review before deleting.');
   const now=Date.now(),backupRoot=d.kind==='room'?'rooms':'players';
   const updates={};updates[`trash/${backupRoot}/${d.id}-${now}`]={deletedAt:now,deletedBy:user.uid,originalId:d.id,data:latest.val()};
@@ -322,7 +327,7 @@ async function confirmAdminDeletion(){
   else{activeProfile=null;$('playerDetail').hidden=true;}
   await loadAll();setStatus('Deleted '+(d.kind==='room'?'session ':'profile ')+d.id+'. Archived securely in Firebase /trash.');
  }catch(e){$('deleteError').textContent=safeError(e);$('deleteError').hidden=false;btn.disabled=false;}
- finally{$('deleteCancel').disabled=false;}
+ finally{deleteBusy=false;$('deleteCancel').disabled=false;$('deleteAcknowledged').disabled=false;}
 }
 async function initialise(){
  $('adminLoginForm').onsubmit=async e=>{
@@ -337,15 +342,17 @@ async function initialise(){
  $('exportIndexBtn').onclick=downloadIndex;
  $('adminImportBtn').onclick=importLegacyPlayers;
  $('deleteCancel').onclick=()=>{$('adminDeleteDialog').close();pendingDeletion=null;};
- $('deleteTyped').oninput=()=>{$('deleteConfirm').disabled=!pendingDeletion||$('deleteTyped').value.trim()!==pendingDeletion.expected;};
+ $('deleteAcknowledged').onchange=()=>{$('deleteConfirm').disabled=!pendingDeletion||deleteBusy||!$('deleteAcknowledged').checked;};
+ $('adminDeleteDialog').addEventListener('cancel',e=>{if(deleteBusy)e.preventDefault();});
+ $('adminDeleteDialog').addEventListener('close',()=>{if(!deleteBusy)pendingDeletion=null;});
  $('deleteConfirm').onclick=confirmAdminDeletion;
  $('adminRenameForm').onsubmit=saveRenamedProfile;
  $('renameCancel').onclick=()=>{$('adminRenameDialog').close();pendingRename=null;};
  $('roomsTab').onclick=()=>switchTab('rooms');$('profilesTab').onclick=()=>switchTab('profiles');
  $('adminSearch').oninput=renderRooms;$('adminPeriod').onchange=renderRooms;
  $('adminPlayerSearch').oninput=renderProfiles;$('adminPlayerPeriod').onchange=()=>{if(activeProfile)renderProfileDetail(activeProfile);};
- $('adminRooms').onclick=e=>{const btn=e.target.closest('[data-room]');if(btn){renderRoomDetail(btn.dataset.room);$('roomDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
- $('adminProfiles').onclick=e=>{const btn=e.target.closest('[data-profile]');if(btn){renderProfileDetail(btn.dataset.profile);$('playerDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
+ $('adminRooms').onclick=e=>{const del=e.target.closest('[data-delete-room]');if(del){openDeleteConfirm('room',del.dataset.deleteRoom);return;}const btn=e.target.closest('[data-room]');if(btn){renderRoomDetail(btn.dataset.room);$('roomDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
+ $('adminProfiles').onclick=e=>{const del=e.target.closest('[data-delete-profile]');if(del){openDeleteConfirm('profile',del.dataset.deleteProfile);return;}const btn=e.target.closest('[data-profile]');if(btn){renderProfileDetail(btn.dataset.profile);$('playerDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
  if(!configOK){showLogin('Firebase config missing: check firebase-config.js exists in the same folder.');return;}
  try{const fb=await getFirebase();await fb.auth.authStateReady();if(fb.auth.currentUser)await loadAll();else showLoginForm();}
  catch(err){showLogin(safeError(err));}
