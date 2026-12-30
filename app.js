@@ -1218,8 +1218,9 @@ syncHistoryLayout();
 // Appearance is device-local; it is never written into the room or Firebase.
 const APPEARANCE_KEY='sg_nb_appearance_v1';
 const themeNames={original:'Original',lowlight:'Low Light',scoreline:'Scoreline'};
+const validAppearanceTheme=theme=>theme==='original'||theme==='lowlight'||theme==='scoreline';
 function readAppearance(){
- try{const p=JSON.parse(localStorage.getItem(APPEARANCE_KEY)||'{}')||{};return {theme:Object.hasOwn(themeNames,p.theme)?p.theme:'original',layout:p.layout==='list'?'list':'cards'};}
+ try{const p=JSON.parse(localStorage.getItem(APPEARANCE_KEY)||'{}')||{};return {theme:validAppearanceTheme(p.theme)?p.theme:'original',layout:p.layout==='list'?'list':'cards'};}
  catch(e){return {theme:'original',layout:'cards'};}
 }
 let appearance=readAppearance();
@@ -1227,13 +1228,14 @@ function applyAppearance(){
  const root=document.documentElement;
  if(root){root.dataset.theme=appearance.theme;root.dataset.layout=appearance.layout;}
  $('homeThemeName').textContent=themeNames[appearance.theme];
+ $('appearanceApplied').textContent='✓ '+themeNames[appearance.theme]+' · '+(appearance.layout==='list'?'List':'Cards')+' applied';
  for(const [id,theme] of [['themeOriginal','original'],['themeLowlight','lowlight'],['themeScoreline','scoreline']])$(id).setAttribute('aria-pressed',String(appearance.theme===theme));
  for(const [id,layout] of [['layoutCards','cards'],['layoutList','list'],['prefCards','cards'],['prefList','list']])$(id).setAttribute('aria-pressed',String(appearance.layout===layout));
  $('players').classList.toggle('listLayout',appearance.layout==='list');
  $('listColumns').hidden=appearance.layout!=='list';
 }
 function setAppearance(theme,layout){
- const next={theme:Object.hasOwn(themeNames,theme)?theme:appearance.theme,layout:['cards','list'].includes(layout)?layout:appearance.layout};
+ const next={theme:validAppearanceTheme(theme)?theme:appearance.theme,layout:['cards','list'].includes(layout)?layout:appearance.layout};
  const changed=next.layout!==appearance.layout;appearance=next;
  try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance));}catch(e){}
  applyAppearance();
@@ -1241,7 +1243,7 @@ function setAppearance(theme,layout){
 }
 for(const [id,theme] of [['themeOriginal','original'],['themeLowlight','lowlight'],['themeScoreline','scoreline']])$(id).onclick=()=>setAppearance(theme,appearance.layout);
 for(const [id,layout] of [['layoutCards','cards'],['layoutList','list'],['prefCards','cards'],['prefList','list']])$(id).onclick=()=>setAppearance(appearance.theme,layout);
-$('homeAppearanceBtn').onclick=$('appearanceBtn').onclick=()=>{$('scoreMenu').open=false;$('appearanceDialog').showModal();};
+$('homeAppearanceBtn').onclick=$('appearanceBtn').onclick=()=>{$('scoreMenu').open=false;applyAppearance();$('appearanceDialog').showModal();};
 applyAppearance();
 
 function listPlayerMarkup(p,i,t,ended){
