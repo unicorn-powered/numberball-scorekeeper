@@ -105,7 +105,7 @@ async function loadAll(){
   rooms=Object.entries(incoming).filter(([id,r])=>r&&typeof r==='object').map(([code,r])=>normaliseRoom(code,r)).sort((a,b)=>b.latest-a.latest);
   const rosterData=rostersSnap.val()||{};
   rosters=Object.entries(rosterData).filter(([id,r])=>r&&typeof r==='object').map(([id,r])=>({id,name:String(r.name||'Players'),raw:r}));
-  profiles=Object.entries(profilesSnap.val()||{}).filter(([id,p])=>p&&p.name).map(([id,p])=>({id,name:String(p.name),nickname:String(p.nickname||''),note:String(p.note||''),createdAt:Number(p.createdAt)||0,shortCode:String(p.shortCode||''),rosterId:rosters.find(r=>r.raw.profiles?.[id])?.id||null,rosterName:rosters.some(r=>r.raw.profiles?.[id])?'Imported player':'Shared player'}));
+  profiles=Object.entries(profilesSnap.val()||{}).filter(([id,p])=>p&&p.name).map(([id,p])=>({id,name:String(p.name),nickname:String(p.nickname||''),note:String(p.note||''),createdAt:Number(p.createdAt)||0,archivedAt:Number(p.archivedAt)>0?Number(p.archivedAt):null,shortCode:String(p.shortCode||''),rosterId:rosters.find(r=>r.raw.profiles?.[id])?.id||null,rosterName:rosters.some(r=>r.raw.profiles?.[id])?'Imported player':'Shared player'}));
   globalPlayerSessions=sessionIndexSnap.val()||{};
   authorised=true;$('loginScreen').hidden=true;$('dashboard').hidden=false;
   $('adminSignedEmail').textContent=user.email||'Approved admin';
@@ -185,9 +185,10 @@ function profileTotals(p,start){
  return {totals,sessions:sessions.sort((a,b)=>b.createdAt-a.createdAt),linkedRooms:linked.length};
 }
 function renderProfiles(){
- const q=$('adminPlayerSearch').value.trim().toLowerCase();const filtered=profiles.filter(p=>p.name.toLowerCase().includes(q)||p.nickname.toLowerCase().includes(q)||p.shortCode.toLowerCase().includes(q)||p.id.toLowerCase().includes(q));
+ const q=$('adminPlayerSearch').value.trim().toLowerCase(),status=$('adminProfileStatus').value||'all';
+ const filtered=profiles.filter(p=>(status==='all'||(status==='active'&&!p.archivedAt)||(status==='archived'&&p.archivedAt))&&(p.name.toLowerCase().includes(q)||p.nickname.toLowerCase().includes(q)||p.shortCode.toLowerCase().includes(q)||p.id.toLowerCase().includes(q)));
  $('profilesCount').textContent=filtered.length+' of '+profiles.length+' profiles';
- $('adminProfiles').innerHTML=filtered.length?filtered.map(p=>`<div class="adminRecord"><button type="button" class="playerCard ${p.id===activeProfile?'active':''}" data-profile="${escapeHtml(p.id)}"><span class="tag">${escapeHtml(p.shortCode||'PLAYER')}</span><span class="playerName">${escapeHtml(p.name)}</span><span class="playerNote">${rooms.filter(r=>r.players.some(x=>x.profileId===p.id)).length} linked sessions</span><span class="view">View history →</span></button><button type="button" class="recordDelete" data-delete-profile="${escapeHtml(p.id)}" aria-label="Delete player ${escapeHtml(p.name)}">Archive &amp; delete</button></div>`).join(''):'<div class="empty">No players match this search.</div>';
+ $('adminProfiles').innerHTML=filtered.length?filtered.map(p=>`<div class="adminRecord"><button type="button" class="playerCard ${p.id===activeProfile?'active':''}" data-profile="${escapeHtml(p.id)}"><span class="tag">${escapeHtml(p.shortCode||'PLAYER')}</span><span class="playerName">${escapeHtml(p.name)}${p.archivedAt?'<small class="adminArchived">ARCHIVED</small>':''}</span><span class="playerNote">${rooms.filter(r=>r.players.some(x=>x.profileId===p.id)).length} linked sessions</span><span class="view">View history →</span></button><div class="playerActions"><button type="button" class="recordArchive" data-archive-profile="${escapeHtml(p.id)}" aria-label="${p.archivedAt?'Restore':'Archive'} player ${escapeHtml(p.name)}">${p.archivedAt?'Restore player':'Archive player'}</button><button type="button" class="recordDelete" data-delete-profile="${escapeHtml(p.id)}" aria-label="Permanently delete player ${escapeHtml(p.name)}">Delete permanently</button></div></div>`).join(''):'<div class="empty">No players match this search.</div>';
 }
 function renderProfileDetail(id){
  const p=profiles.find(p=>p.id===id);if(!p)return;
@@ -195,9 +196,10 @@ function renderProfileDetail(id){
  const info=profileTotals(p,periodStart($('adminPlayerPeriod').value)),t=info.totals;
  const winrate=t.games?Math.round(t.wins/t.games*100):0;
  const rows=info.sessions.map(s=>`<tr><td><button type="button" class="secondary" data-room-from-profile="${escapeHtml(s.room)}">${escapeHtml(s.room)}</button><small style="display:block;color:var(--muted)">${escapeHtml(dt(s.createdAt))}</small></td><td>${s.games}</td><td>${s.wins}</td><td>${s.bonuses}</td><td>${s.fouls}</td><td class="${s.net<0?'negative':'positive'}">${escapeHtml(signed(s.net))}</td></tr>`).join('');
- el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete profile</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Game Bao given</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao given</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
+ el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}${p.archivedAt?' · ARCHIVED':''}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary recordArchive" id="archivePlayerDetail">${p.archivedAt?'Restore player':'Archive player'}</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete permanently</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Game Bao given</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao given</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
  $('closePlayerDetail').onclick=()=>{el.hidden=true;activeProfile=null;renderProfiles();};
  $('renamePlayerDetail').onclick=()=>openRenameProfile(p.id);
+ $('archivePlayerDetail').onclick=()=>openArchiveConfirm(p.id);
  $('deletePlayerDetail').onclick=()=>openDeleteConfirm('profile',p.id);
  el.querySelectorAll('[data-room-from-profile]').forEach(btn=>btn.onclick=()=>{switchTab('rooms');$('adminSearch').value=btn.dataset.roomFromProfile;$('adminPeriod').value='all';renderRoomDetail(btn.dataset.roomFromProfile);$('roomDetail').scrollIntoView({block:'start',behavior:'smooth'});});
 }
@@ -283,15 +285,55 @@ async function saveRenamedProfile(e){
  }catch(error){err.textContent=safeError(error);err.hidden=false;}
  finally{btn.disabled=false;$('renameCancel').disabled=false;}
 }
+// Archive / restore is distinct from permanent deletion: only archivedAt changes.
+let pendingArchive=null,archiveBusy=false;
+function openArchiveConfirm(id){
+ if(!authorised||archiveBusy||deleteBusy)return;
+ const p=profiles.find(x=>x.id===id);if(!p)return;
+ const restoring=!!p.archivedAt;
+ pendingArchive={id,name:p.name,archivedAt:p.archivedAt||null,restoring};
+ $('archiveTitle').textContent=restoring?'Restore player':'Archive player';
+ $('archiveTarget').innerHTML=`<strong>${escapeHtml(p.name)}${p.shortCode?' · '+escapeHtml(p.shortCode):''}</strong><span>${rooms.filter(r=>r.players.some(q=>q.profileId===id)).length} linked sessions${restoring?' · Archived '+escapeHtml(dt(p.archivedAt)):''}</span>`;
+ $('archiveExplain').textContent=restoring?'This player will appear in the new-session player picker again. Their existing history remains linked.':'Hide this player from new-session player choices and the default leaderboard. Their profile, ID, history and scores will be kept. You can restore them anytime.';
+ $('archiveConfirm').textContent=restoring?'Restore player':'Archive player';
+ $('archiveConfirm').disabled=false;$('archiveCancel').disabled=false;$('archiveError').hidden=true;
+ $('adminArchiveDialog').showModal();
+}
+async function confirmArchivePlayer(){
+ const a=pendingArchive;if(!a||!authorised||archiveBusy)return;
+ archiveBusy=true;$('archiveConfirm').disabled=true;$('archiveCancel').disabled=true;$('archiveError').hidden=true;
+ try{
+  const fb=await getFirebase();if(!fb.auth.currentUser)throw Error('Sign in again.');
+  const ref=fb.dbAPI.ref(fb.db,'players/'+a.id);
+  const latest=await fb.dbAPI.get(ref);
+  if(!latest.exists()||String(latest.val()?.name||'')!==a.name||(Number(latest.val()?.archivedAt)||null)!==a.archivedAt)throw Error('Player status changed. Refresh Admin and review before continuing.');
+  // Transaction on the marker preserves all other fields and avoids competing status changes.
+  const next=a.restoring?null:Date.now();
+  const marker=fb.dbAPI.ref(fb.db,'players/'+a.id+'/archivedAt');
+  const result=await fb.dbAPI.runTransaction(marker,current=>{
+   // A null initial cache guess is safe for restoring; the server compares the
+   // actual value on retry. Archive must abort if another admin has archived it.
+   const actual=Number(current)||null;
+   if(actual!==a.archivedAt&&!(a.restoring&&actual===null))return;
+   return next;
+  },{applyLocally:false});
+  if(!result.committed)throw Error('Player status changed. Refresh Admin and try again.');
+  // Use the local status immediately; the normal refresh then reconciles with Firebase.
+  const p=profiles.find(p=>p.id===a.id);if(p)p.archivedAt=next;
+  $('adminArchiveDialog').close();pendingArchive=null;await loadAll();
+  setStatus(`${a.name} ${a.restoring?'restored':'archived'}. Player history and identity preserved.`);
+ }catch(e){$('archiveError').textContent=safeError(e);$('archiveError').hidden=false;$('archiveConfirm').disabled=false;}
+ finally{archiveBusy=false;$('archiveCancel').disabled=false;}
+}
 let pendingDeletion=null,deleteBusy=false;
 function openDeleteConfirm(kind,id){
- if(!authorised||deleteBusy)return;
+ if(!authorised||deleteBusy||archiveBusy)return;
  const item=kind==='room'?rooms.find(r=>r.code===id):profiles.find(p=>p.id===id);
  if(!item)return;
  pendingDeletion={kind,id,expected:kind==='room'?id:item.name,revision:kind==='room'?Number(item.raw?.data?.revision||0):null};
  const label=kind==='room'?'session '+id:'profile '+item.name;
  $('deleteTitle').textContent='Delete '+(kind==='room'?'session':'profile');
- $('deleteExplain').textContent=kind==='room'?`This permanently removes ${label} from live rooms. All scores and recorded actions in that room are deleted from the live app. An admin-only archive is saved first. Do not delete a room while people are scoring.`:`This removes ${label} from everyone's player list. Existing sessions and scoring history are NOT deleted, but the player will no longer have an active profile. An admin-only archive is saved first.`;
+ $('deleteExplain').textContent=kind==='room'?`This permanently removes ${label} from live rooms. All scores and recorded actions in that room are deleted from the live app. An admin-only archive is saved first. Do not delete a room while people are scoring.`:`This removes ${label} from everyone's player list. Existing scoring events are retained, but the profile and its linked-history index are removed. Use Archive player instead to keep the profile accessible. An admin-only archive is saved first.`;
  $('deleteTarget').innerHTML=kind==='room'?
   `<strong>${escapeHtml(id)}</strong><span>${escapeHtml(item.players.map(adminPlayerName).join(' · '))}</span><span>${escapeHtml(dt(item.createdAt))} · ${item.gameCount} completed games · ${item.raw?.data?.endedAt?'Ended':'Not ended'}</span>`:
   `<strong>${escapeHtml(item.name)} ${item.shortCode?'· '+escapeHtml(item.shortCode):''}</strong><span>${rooms.filter(r=>r.players.some(p=>p.profileId===id)).length} linked sessions · Created ${escapeHtml(dt(item.createdAt))}</span><span>Profile ID: ${escapeHtml(id)}</span>`;
@@ -346,13 +388,18 @@ async function initialise(){
  $('adminDeleteDialog').addEventListener('cancel',e=>{if(deleteBusy)e.preventDefault();});
  $('adminDeleteDialog').addEventListener('close',()=>{if(!deleteBusy)pendingDeletion=null;});
  $('deleteConfirm').onclick=confirmAdminDeletion;
+ $('archiveCancel').onclick=()=>{$('adminArchiveDialog').close();pendingArchive=null;};
+ $('archiveConfirm').onclick=confirmArchivePlayer;
+ $('adminArchiveDialog').addEventListener('cancel',e=>{if(archiveBusy)e.preventDefault();});
+ $('adminArchiveDialog').addEventListener('close',()=>{if(!archiveBusy)pendingArchive=null;});
  $('adminRenameForm').onsubmit=saveRenamedProfile;
  $('renameCancel').onclick=()=>{$('adminRenameDialog').close();pendingRename=null;};
  $('roomsTab').onclick=()=>switchTab('rooms');$('profilesTab').onclick=()=>switchTab('profiles');
  $('adminSearch').oninput=renderRooms;$('adminPeriod').onchange=renderRooms;
+ $('adminProfileStatus').onchange=renderProfiles;
  $('adminPlayerSearch').oninput=renderProfiles;$('adminPlayerPeriod').onchange=()=>{if(activeProfile)renderProfileDetail(activeProfile);};
  $('adminRooms').onclick=e=>{const del=e.target.closest('[data-delete-room]');if(del){openDeleteConfirm('room',del.dataset.deleteRoom);return;}const btn=e.target.closest('[data-room]');if(btn){renderRoomDetail(btn.dataset.room);$('roomDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
- $('adminProfiles').onclick=e=>{const del=e.target.closest('[data-delete-profile]');if(del){openDeleteConfirm('profile',del.dataset.deleteProfile);return;}const btn=e.target.closest('[data-profile]');if(btn){renderProfileDetail(btn.dataset.profile);$('playerDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
+ $('adminProfiles').onclick=e=>{const archive=e.target.closest('[data-archive-profile]');if(archive){openArchiveConfirm(archive.dataset.archiveProfile);return;}const del=e.target.closest('[data-delete-profile]');if(del){openDeleteConfirm('profile',del.dataset.deleteProfile);return;}const btn=e.target.closest('[data-profile]');if(btn){renderProfileDetail(btn.dataset.profile);$('playerDetail').scrollIntoView({block:'start',behavior:'smooth'});}};
  if(!configOK){showLogin('Firebase config missing: check firebase-config.js exists in the same folder.');return;}
  try{const fb=await getFirebase();await fb.auth.authStateReady();if(fb.auth.currentUser)await loadAll();else showLoginForm();}
  catch(err){showLogin(safeError(err));}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.7</title>
+<title>Number Ball — Live Scorekeeper v1.0.8</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -774,7 +774,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
   #activityPanel.v1Activity{min-height:370px}
   #players.v1Players .player{min-height:125px}
 }
-/* V1.0.7 — compact administrator entry and dedicated stats action. */
+/* V1.0.6 — compact administrator entry and dedicated stats action. */
 .sessionsScreen .homeBrand{display:flex;align-items:center;min-width:0}
 .sessionsScreen .homeBrandCopy{min-width:0;flex:1}
 .homeAdminBtn{margin-left:auto;flex-shrink:0;background:#14201a;border:1px solid #354f3e;border-radius:11px;padding:10px 13px;color:#b9f8aa;text-decoration:none;font-size:12px;font-weight:850;white-space:nowrap;min-height:42px;display:inline-flex;align-items:center;justify-content:center}
@@ -798,7 +798,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
  .sessionsScreen .homeBrand .muted{font-size:11px}
 }
 
-/* V1.0.7 — persistent end-of-session state */
+/* V1.0.6 — persistent end-of-session state */
 #appShell .v1MenuPanel .menuDivider{height:1px;background:#2f4439;margin:5px 4px}
 #appShell .v1MenuPanel .endSessionMenuBtn{color:#ffb7ab;background:#291a1a;border:1px solid #643e37;font-weight:900}
 #appShell .v1MenuPanel .endSessionMenuBtn:hover{background:#3f2424}
@@ -853,19 +853,50 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 .profileLoadState{padding:22px 8px;text-align:center;color:#b6c4ce;font-size:13px}
 @media(max-width:420px){.profileViewTabs button{font-size:10px}.profileCompareControls{grid-template-columns:1fr}.compareRow strong{font-size:13px}.compareHead strong{font-size:15px}.profileTrendCard,.compareRows{padding:4px 8px}}
 
+
+/* V1.0.8 — league and archived profiles */
+.leagueEntry{width:100%;display:flex;align-items:center;gap:11px;text-align:left;background:#121d1e;border:1px solid #36534b;color:#e8f4eb;border-radius:13px;padding:12px 14px;min-height:60px;margin-bottom:15px}
+.leagueEntry:focus-visible,.leagueRow:focus-visible{outline:2px solid #a1f94b;outline-offset:2px}
+.leagueEntry .leagueEntryIcon{display:grid;place-items:center;width:37px;height:37px;flex:0 0 37px;color:#a1f94b;background:#24372b;border:1px solid #4a6b53;border-radius:10px;font-size:21px;line-height:1}
+.leagueEntry b{display:block;font-size:14px;font-weight:850}.leagueEntry small{display:block;font-size:11px;color:#aabcb3;margin-top:3px}.leagueEntry .leagueArrow{margin-left:auto;color:#b1ef84;font-size:21px}
+.leagueDialog{width:min(680px,calc(100vw - 18px))}.leagueStatusRow{display:flex;justify-content:space-between;align-items:center;gap:9px;margin:8px 0 14px}
+.leagueStatusRow .muted{font-size:11px;line-height:1.4;flex:1}
+.leagueFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:10px}
+.leagueFilters label{display:grid;gap:5px;min-width:0;font-size:11px;font-weight:750;color:#a8b9c8}
+.leagueFilters select{width:100%;min-width:0;min-height:43px;padding:8px 9px;font-size:12px}
+.leagueCheck{display:flex!important;justify-content:flex-start;align-items:center;gap:8px;font-size:11px!important;color:#b4c4d1;font-weight:600;padding:5px 0;line-height:1.3}
+.leagueCheck[hidden]{display:none!important}.leagueCheck input{width:18px!important;height:18px!important;min-width:18px!important;flex:0 0 18px;margin:0;accent-color:#a1f94b}
+.leagueSectionHead{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:21px 0 8px}
+.leagueSectionHead h3{font-size:13px;color:#e7f0fa;margin:0}.leagueSectionHead span{font-size:10px;color:#a3b4c5;text-align:right}
+.leagueRow{display:flex;align-items:center;gap:10px;width:100%;min-height:68px;text-align:left;padding:11px 10px;background:#111b25;border:1px solid #2c3f4c;border-radius:11px;margin-bottom:6px;min-width:0}
+.leagueRank{display:grid;place-items:center;flex:0 0 32px;min-height:32px;font-size:12px;font-weight:900;background:#1c2c36;color:#b6c2ce;border-radius:8px}
+.leaguePlayer{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.leaguePlayer b{color:#e6eef8;overflow-wrap:anywhere;font-size:14px;line-height:1.25}
+.leaguePlayer small{color:#9fb0bc;font-size:10px;line-height:1.3}
+.leaguePlayer .leagueQualify{color:#d6b98b}
+.leagueScore{flex:0 0 auto;max-width:39%;text-align:right;overflow-wrap:anywhere}.leagueScore strong{font-size:clamp(15px,4.1vw,22px);font-weight:850;color:#e7f6ec;font-variant-numeric:tabular-nums}
+.leagueArrow{color:#758a9b;font-size:17px}
+.leagueTop1{border-color:#8d7140;background:linear-gradient(120deg,#262318,#111c25 66%)}.leagueTop1 .leagueRank{background:#e7be70;color:#30230d}.leagueTop1 .leagueScore strong{color:#e7be70}
+.leagueTop2 .leagueRank{background:#acbccc;color:#19242d}.leagueTop3 .leagueRank{background:#b8886d;color:#291b14}
+.leagueEmpty{font-size:12px;color:#a1b3c1;text-align:center;padding:18px 12px;background:#0e1820;border-radius:10px;border:1px solid #263945;line-height:1.6}
+.archivedTag{font-size:9px!important;color:#c8accd!important;font-weight:750;display:inline-block!important;margin-left:6px;border:1px solid #725e78;border-radius:4px;padding:1px 4px;vertical-align:middle}
+.rosterPlayerName .archivedTag{display:block!important;width:max-content;margin:3px 0 0}
+@media(max-width:370px){.leagueRow{gap:7px;padding:9px 8px}.leagueRank{flex-basis:28px}.leagueRow .leagueArrow{display:none}.leaguePlayer b{font-size:13px}.leagueFilters{gap:6px}.leagueFilters select{font-size:11px;padding:8px 6px}}
+
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.7</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.8</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
 <section class="sharedRosterSection" aria-label="Saved player profiles">
  <div class="listHeading compactRosterHeading"><div class="compactRosterTitle"><h2>👥 Players</h2><span class="small" id="rosterCount" role="status">Loading…</span></div><button type="button" id="rosterToggleBtn" class="rosterToggleBtn" aria-controls="rosterActive" aria-expanded="false">Browse players <span aria-hidden="true">⌄</span></button></div>
- <div class="rosterActive" id="rosterActive" hidden><div class="rosterTop"><p class="playerDirectoryHint">Find a player, view stats or edit their profile.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Refresh players from Firebase">↻ Refresh</button></div><input type="search" id="rosterSearch" class="rosterSearch" aria-label="Search shared players" placeholder="Find player by name or nickname" autocomplete="off"><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
+ <div class="rosterActive" id="rosterActive" hidden><div class="rosterTop"><p class="playerDirectoryHint">Find a player, view stats or edit their profile.</p><button type="button" id="rosterShareBtn" class="rosterSwitch" title="Refresh players from Firebase">↻ Refresh</button></div><input type="search" id="rosterSearch" class="rosterSearch" aria-label="Search shared players" placeholder="Find player by name or nickname" autocomplete="off"><label id="rosterArchivedLabel" class="leagueCheck" hidden><input type="checkbox" id="rosterIncludeArchived"> Include archived players</label><div id="rosterPlayers" class="rosterPlayers"></div><button type="button" id="rosterAddBtn" class="rosterAdd">＋ Add player</button></div>
  <div id="rosterEmpty" hidden></div>
 </section>
+  <button type="button" id="leaderboardBtn" class="leagueEntry" aria-haspopup="dialog" aria-controls="leaderboardDialog"><span class="leagueEntryIcon" aria-hidden="true">🏆</span><span><b>League leaderboard</b><small>Player rankings and improvement</small></span><span class="leagueArrow" aria-hidden="true">›</span></button>
   <div class="listHeading"><h2>Recent sessions</h2><span class="small" id="sessionListStatus" role="status"></span></div>
   <div class="searchWrap"><input id="sessionSearch" type="search" aria-label="Search sessions" placeholder="Search player name or room code" autocomplete="off"></div>
   <div class="sessionsList" id="sessionsList"></div>
@@ -874,7 +905,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.7</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.8</span></div>
   <button type="button" id="statsBtn" class="v1StatsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ <span>Stats</span></button>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
@@ -942,6 +973,17 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 
 <dialog id="profileAddDialog" class="joinDialog"><form id="profileAddForm"><div class="modalhead"><h2>Add player</h2><button type="button" class="close" data-close="profileAddDialog">✕</button></div><p class="muted">Registered name is permanent. You can change their nickname anytime.</p><label class="field" for="profileNewName">Player name</label><input id="profileNewName" maxlength="28" required autocomplete="off" placeholder="e.g. Peter"><p class="formError" id="profileError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileAddDialog">Cancel</button><button class="primary" type="submit" id="profileAddSubmit">Add player</button></div></form></dialog>
 <dialog id="profileEditDialog" class="joinDialog"><form id="profileEditForm"><div class="modalhead"><div><div class="eyebrow">EDIT PROFILE</div><h2>Edit player</h2></div><button type="button" class="close" data-close="profileEditDialog">✕</button></div><label class="field" for="profileEditName">Registered name · locked</label><input id="profileEditName" maxlength="28" readonly autocomplete="off"><label class="field" for="profileEditNickname">Nickname · editable</label><input id="profileEditNickname" maxlength="28" autocomplete="off" placeholder="Optional nickname"><label class="field" for="profileEditNote">Note (optional)</label><input id="profileEditNote" maxlength="100" autocomplete="off" placeholder="A little about this player"><p class="rosterNote">Registered names are permanent. Nicknames appear only on player scoreboard cards. Stats, Bao and settlements always use registered names.</p><p class="formError" id="profileEditError" hidden></p><div class="modalbtns"><button class="secondary" type="button" data-close="profileEditDialog">Cancel</button><button class="primary" type="submit" id="profileEditSubmit">Save profile</button></div></form></dialog>
+<dialog id="leaderboardDialog" class="leagueDialog" aria-labelledby="leagueTitle">
+<div class="modalhead"><div><div class="eyebrow">PLAYER RANKINGS</div><h2 id="leagueTitle">League leaderboard</h2></div><button type="button" class="close" data-close="leaderboardDialog" aria-label="Close leaderboard">✕</button></div>
+<div class="leagueStatusRow"><p class="muted" id="leagueStatus" role="status" aria-live="polite">Loading players…</p><button type="button" id="leagueRefresh" class="rosterRefresh">↻ Refresh</button></div>
+<div class="leagueFilters"><label>Rank by<select id="leagueMetric"><option value="win">Highest win rate</option><option value="bonus">Most bonuses / game</option><option value="foul">Lowest fouls / game</option><option value="gameBao">Lowest Game Bao rate</option><option value="bonusBao">Lowest Bonus Bao rate</option><option value="improved">Most improved win rate</option><option value="net">Highest total net</option><option value="netGame">Highest net / game</option></select></label>
+<label>Period<select id="leaguePeriod"><option value="all">All time</option><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option></select></label>
+<label>Table size<select id="leagueTableSize"><option value="0">All table sizes</option><option value="2">2 players / 1v1</option><option value="3">3 players</option><option value="4">4 players</option></select></label>
+<label>Qualification<select id="leagueMinimum"><option value="5">5 games</option><option value="10">10 games</option><option value="20" selected>20 games</option><option value="40">40 games</option></select></label></div>
+<label class="leagueCheck"><input id="leagueIncludeArchived" type="checkbox"> Include archived players in rankings</label>
+<div id="leagueRows" aria-label="Player rankings"></div>
+<p class="rosterNote" id="leagueNotes"></p>
+<div class="modalbtns"><button type="button" class="primary" data-close="leaderboardDialog">Done</button></div></dialog>
 <dialog id="profileDialog" class="profileDialog"><div class="modalhead"><div><div class="eyebrow">PLAYER PROFILE <span id="profileShortCode"></span></div><h2 id="profileDetailName">Player</h2></div><button type="button" class="close" data-close="profileDialog">✕</button></div>
 <div class="profileSubhead"><p class="muted" id="profileDetailHint">Loading linked sessions…</p><div class="profileSubActions"><button type="button" id="profileReloadBtn" class="rosterRefresh" aria-label="Refresh player history">↻ Refresh</button><button type="button" id="profileEditBtn" class="rosterRefresh">✎ Edit</button></div></div>
 <p class="muted profileNote" id="profileNote" hidden></p>
@@ -1030,6 +1072,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.7" defer></script>
+<script src="./app.js?v=1.0.8" defer></script>
 </body>
 </html>
