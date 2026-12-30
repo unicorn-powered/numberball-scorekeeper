@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101318">
-<title>Number Ball — Live Scorekeeper v1.0.5</title>
+<title>Number Ball — Live Scorekeeper v1.0.6</title>
 <style>
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#101318;--panel:#1b2028;--panel2:#232a34;--line:#333c4a;--text:#f1f4fa;--dim:#a4afbf;--gold:#dfb978;--green:#65d9a5;--red:#f58e9a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 35% -9%,#1c2636,transparent 58%),var(--bg);color:var(--text);min-height:100vh;padding:24px 16px 70px}button,input,select{font:inherit}button{border:0;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.wrap{max-width:1100px;margin:0 auto}
@@ -774,7 +774,7 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
   #activityPanel.v1Activity{min-height:370px}
   #players.v1Players .player{min-height:125px}
 }
-/* V1.0.5 — compact administrator entry and dedicated stats action. */
+/* V1.0.6 — compact administrator entry and dedicated stats action. */
 .sessionsScreen .homeBrand{display:flex;align-items:center;min-width:0}
 .sessionsScreen .homeBrandCopy{min-width:0;flex:1}
 .homeAdminBtn{margin-left:auto;flex-shrink:0;background:#14201a;border:1px solid #354f3e;border-radius:11px;padding:10px 13px;color:#b9f8aa;text-decoration:none;font-size:12px;font-weight:850;white-space:nowrap;min-height:42px;display:inline-flex;align-items:center;justify-content:center}
@@ -797,11 +797,32 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
  .sessionsScreen .homeBrand .eyebrow{font-size:8px;letter-spacing:.08em}
  .sessionsScreen .homeBrand .muted{font-size:11px}
 }
+
+/* V1.0.6 — persistent end-of-session state */
+#appShell .v1MenuPanel .menuDivider{height:1px;background:#2f4439;margin:5px 4px}
+#appShell .v1MenuPanel .endSessionMenuBtn{color:#ffb7ab;background:#291a1a;border:1px solid #643e37;font-weight:900}
+#appShell .v1MenuPanel .endSessionMenuBtn:hover{background:#3f2424}
+#appShell .v1MenuPanel .endSessionMenuBtn:disabled{color:#b5d4bb;background:#183027;border-color:#355a42;opacity:1;cursor:default}
+#appShell .sessionEndedNotice{display:flex;align-items:center;gap:11px;padding:12px 16px;background:linear-gradient(100deg,#112d20,#0e1d1d);border-top:1px solid #3f7050;color:#ddffe0}
+#appShell .sessionEndedNotice[hidden],#appShell .endedDockMessage[hidden]{display:none!important}
+#appShell .sessionEndedNotice .endTick{font-size:19px;color:#b7ff5e;font-weight:950;background:#264831;border-radius:50%;width:31px;height:31px;display:grid;place-items:center;flex-shrink:0}
+#appShell .sessionEndedNotice b{display:block;color:#b7ff5e;font-size:11px;letter-spacing:.13em}
+#appShell .sessionEndedNotice small{display:block;color:#d6e7da;font-size:12px;margin-top:2px}
+#appShell .endReadOnly{margin-left:auto;color:#a7c6b1;font-size:11px;font-weight:700;white-space:nowrap}
+#appShell .endedDockMessage{background:#10261a;border:1px solid #426c4b;border-radius:12px;padding:13px;color:#b7f4c8;font-size:12px;line-height:1.5;margin:9px 0}
+#appShell .sessionLocked .v1Actions,#appShell .sessionLocked .v1DockTop,#appShell .sessionLocked .v1DockTools{display:none!important}
+#appShell .scoreDock.sessionLocked{padding:10px 12px}
+#appShell .sessionLocked .v1DockTip{display:none}
+#appShell .sessionLocked button:disabled{cursor:not-allowed;opacity:.6}
+#appShell #players button:disabled{cursor:default;opacity:1}
+.endedRoomBadge{background:#173c2b!important;color:#b7ff9d!important;border-color:#39724a!important}
+@media(max-width:700px){body:has(#appShell:not([hidden]) .scoreDock.sessionLocked){padding-bottom:35px}}
+@media(max-width:420px){#appShell .sessionEndedNotice{padding:10px 12px;gap:8px}#appShell .endReadOnly{font-size:10px}}
 </style>
 </head>
 <body>
 <section class="wrap sessionsScreen" id="sessionsScreen" aria-label="Number Ball home">
-  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.5</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
+  <div class="homeBrand"><div class="ball" aria-hidden="true">15</div><div class="homeBrandCopy"><div class="eyebrow">LIVE SCOREKEEPER · v1.0.6</div><h1>NUMBER BALL</h1><p class="muted">Your table. Your scoreboard.</p></div><a class="homeAdminBtn" href="./admin.html" aria-label="Open private admin dashboard">♜ Admin</a></div>
   <p id="welcomeSetup" class="welcomeNotice" hidden></p>
   <div class="libraryActions"><button class="primary" type="button" id="sessionNewBtn">＋ New session</button><button class="secondary" type="button" id="sessionJoinBtn">↗ Join by code</button></div>
 
@@ -818,38 +839,41 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="wrap" id="appShell" hidden>
 <div class="v1Topbar">
   <button type="button" class="v1Back" id="leaveBtn" aria-label="Back to sessions">‹ <span>Sessions</span></button>
-  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.5</span></div>
+  <div class="v1TopBrand"><span class="v1TopTitle">NUMBER BALL</span><span class="v1Version">LIVE SCOREKEEPER · v1.0.6</span></div>
   <button type="button" id="statsBtn" class="v1StatsBtn" aria-haspopup="dialog" aria-controls="statsDialog">▥ <span>Stats</span></button>
   <details id="scoreMenu" class="v1Menu"><summary aria-label="More session options" title="More session options">☰ <span>Menu</span></summary>
     <div class="v1MenuPanel" aria-label="Session options">
       <button type="button" id="settlementBtn">▤ <span>Settlement</span></button>
       <button type="button" id="orderBtn">↕ <span>Player order</span></button>
       <button type="button" id="settingsBtn">⚙ <span>Session settings</span></button>
+      <div class="menuDivider"></div><button type="button" id="endSessionBtn" class="endSessionMenuBtn">■ End session</button>
     </div>
   </details>
 </div>
 <section class="v1Match" aria-label="Current match">
   <div class="v1MatchPrimary">
-    <div class="v1GameNumber"><span>GAME</span><strong id="gameNo">01</strong></div>
+    <div class="v1GameNumber"><span id="gameNoLabel">GAME</span><strong id="gameNo">01</strong></div>
     <div class="v1MatchSide">
       <div class="v1Connection"><span class="roomStatus" id="connectionStatus" role="status">Connecting…</span></div>
       <div class="v1RoomRow"><span class="v1RoomLabel">ROOM</span><button id="roomCode" class="roomCode" type="button" title="Tap to copy room code">—</button><button class="shareIcon" id="shareBtn" type="button" title="Share room link">↗</button></div>
     </div>
     <div class="v1FoulPool"><span>FOUL POOL</span><strong id="poolStat">0</strong></div>
   </div>
+  <div id="sessionEndedNotice" class="sessionEndedNotice" role="status" hidden><span class="endTick">✓</span><span><b>SESSION ENDED</b><small id="sessionEndedCount">0 completed games</small></span><span class="endReadOnly">Scoring locked</span></div>
   <div class="rateStrip" aria-label="Current payout rates"><span><i class="rateDot gameDot"></i> Game <strong id="scoreGameRate">2</strong></span><span><i class="rateDot bonusDot"></i> Bonus <strong id="scoreBonusRate">1</strong></span><span><i class="rateDot foulDot"></i> Foul <strong id="scoreFoulRate">1</strong></span></div>
 </section>
 <div class="v1PlayArea">
   <div class="v1PlayerColumn">
-<div class="v1PlayerHeading"><div><span class="v1SectionKicker">THE TABLE</span><h2>Who's scoring?</h2></div><span class="v1SelectGuide">Tap a player</span></div>
+<div class="v1PlayerHeading"><div><span class="v1SectionKicker">THE TABLE</span><h2 id="scorePlayerHeading">Who's scoring?</h2></div><span class="v1SelectGuide" id="scorePlayerGuide">Tap a player</span></div>
 <section class="players v1Players" id="players" aria-label="Choose player"></section>
 <section class="scoreDock" id="quickScoringPanel" aria-label="Record a score">
-  <div class="v1DockTop"><span class="v1DockLabel">SCORING FOR</span><strong id="selectedBadge">Player 1</strong><span class="v1DockTip" id="dockActionTip">Tap an action below</span></div>
+  <div class="v1DockTop"><span class="v1DockLabel" id="dockSectionLabel">SCORING FOR</span><strong id="selectedBadge">Player 1</strong><span class="v1DockTip" id="dockActionTip">Tap an action below</span></div>
   <div class="actions v1Actions">
     <button class="act game" id="gameBtn" type="button"><span class="symbol">★</span><span><b>Game</b><small id="gameActionHint">All / Bao</small></span></button>
     <button class="act bonus" id="bonusBtn" type="button"><span class="symbol">✦</span><span><b>Bonus</b><small id="bonusActionHint">All / Bao</small></span></button>
     <button class="act foul" id="foulBtn" type="button"><span class="symbol">!</span><span><b>Foul</b><small>Choose count</small></span></button>
   </div>
+  <div id="endedDockMessage" class="endedDockMessage" hidden>✓ Session complete. Open <b>Stats</b> or <b>Menu → Settlement</b> to review the results.</div>
   <div class="v1DockTools toolbar"><button class="secondary" id="adjustBtn" type="button">↔ Adjust</button><button class="secondary" id="undoBtn" type="button">↶ Undo last</button></div>
 </section>
   </div>
@@ -942,6 +966,6 @@ body{background:radial-gradient(ellipse 420px 220px at 50% -120px,#21332c 0%,tra
 <div class="modalbtns"><button class="primary" type="button" data-close="settlementDialog">Done</button></div></dialog>
 
 <script src="./firebase-config.js"></script>
-<script src="./app.js?v=1.0.5" defer></script>
+<script src="./app.js?v=1.0.6" defer></script>
 </body>
 </html>

@@ -15,8 +15,8 @@ function normalise(raw){const v=raw||{}, players=Array.isArray(v.players)?v.play
  const safePlayers=players.length>=2&&players.length<=4?players:defaults().players;
  const bill=v.tableSettlement;
  const tableSettlement=bill&&typeof bill==='object'&&safePlayers.some(p=>p.id===bill.payerId)&&Number.isSafeInteger(bill.costCents)&&bill.costCents>=0&&bill.costCents<=100000000?{payerId:bill.payerId,costCents:bill.costCents}:null;
- return {players:safePlayers,rates:{bonus:Number(rates.bonus??1),game:Number(rates.game??2),foul:Number(rates.foul??1)},events,revision:Number(v.revision||0),rateBackup:v.rateBackup||null,tableSettlement,selected:state.selected};}
-function roomPayload(draft){return {players:draft.players,rates:draft.rates,events:draft.events,revision:draft.revision,...(draft.rateBackup?{rateBackup:draft.rateBackup}:{}),...(draft.tableSettlement?{tableSettlement:draft.tableSettlement}:{})};}
+ return {players:safePlayers,rates:{bonus:Number(rates.bonus??1),game:Number(rates.game??2),foul:Number(rates.foul??1)},events,revision:Number(v.revision||0),rateBackup:v.rateBackup||null,tableSettlement,endedAt:Number.isSafeInteger(Number(v.endedAt))&&Number(v.endedAt)>0?Number(v.endedAt):null,endedBy:typeof v.endedBy==='string'?v.endedBy:'',endedGames:Number.isSafeInteger(Number(v.endedGames))&&Number(v.endedGames)>=0?Number(v.endedGames):null,selected:state.selected};}
+function roomPayload(draft){return {players:draft.players,rates:draft.rates,events:draft.events,revision:draft.revision,...(draft.rateBackup?{rateBackup:draft.rateBackup}:{}),...(draft.tableSettlement?{tableSettlement:draft.tableSettlement}:{}),...(draft.endedAt?{endedAt:draft.endedAt,endedBy:draft.endedBy||'',endedGames:draft.endedGames}: {})};}
 function setBusy(busy,text=''){
  ['createBtn','joinBtn'].forEach(id=>{const el=$(id);if(el)el.disabled=busy});
  if(text){const err=$('createError');if(!$('createSessionDialog').open){$('joinError').textContent=text;$('joinError').hidden=false}else{err.textContent=text;err.hidden=false}}
@@ -438,8 +438,12 @@ function applyLiveSnapshot(code,raw){
  // First snapshot is existing history. Only newly appended event IDs get an alert.
  const newEvents=activityBaselineReady?events.filter((e,i)=>!activitySeen.has(eventIdentity(e,i))):[];
  activitySeen=incoming;activityBaselineReady=true;
- const selection=state.selected;
+ const selection=state.selected,wasEnded=!!state.endedAt;
  state=normalise(raw);
+ if(!wasEnded&&state.endedAt&&!$('appShell').hidden){
+  for(const id of ['transferDialog','foulDialog','manualDialog','settingsDialog','orderDialog']){const el=$(id);if(el?.open)el.close();}
+  $('scoreMenu').open=false;notify('Session ended · scoring locked for everyone');
+ }
  state.selected=state.players.some(p=>p.id===selection)?selection:state.players[0].id;
  render();
  if(newEvents.length){pulseActivity();queueAnnouncements(newEvents);}
@@ -455,12 +459,12 @@ async function joinLiveRoom(code,initial){const fb=await ensureFirebase();if(ses
  session.unsubConnection=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'.info/connected'),snap=>{
  if(session.mode!=='live'||session.code!==code)return;session.connected=!!snap.val();setConnectionStatus();
  });}
-async function commit(mutator, rejectedMessage='Session changed. Refresh and try again.'){if(session.mode!=='live'||activeWrite)return false;activeWrite=true;
+async function commit(mutator, rejectedMessage='Session changed. Refresh and try again.', {allowEnded=false}={}){if(session.mode!=='live'||activeWrite)return false;activeWrite=true;
  try{
   const fb=await ensureFirebase();const path=fb.dbAPI.ref(fb.db,'rooms/'+session.code+'/data');let rejected=false;
  const result=await fb.dbAPI.runTransaction(path,raw=>{
  if(!raw)return;
- const draft=normalise(raw);if(mutator(draft)===false){rejected=true;return;}
+ const draft=normalise(raw);if(draft.endedAt&&!allowEnded){rejected=true;return;}if(mutator(draft)===false){rejected=true;return;}
  draft.revision=(Number(raw.revision)||0)+1;return roomPayload(draft);
  },{applyLocally:false});
  if(!result.committed){notify(rejected?rejectedMessage:'Nothing to update');return false;}return true;
@@ -483,7 +487,7 @@ function setConnectionStatus(override=''){
 }
 function savedRooms(){
  let arr=[];try{const parsed=JSON.parse(localStorage.getItem(SAVED_ROOMS_KEY)||'[]');if(Array.isArray(parsed))arr=parsed;}catch(e){}
- arr=arr.filter(item=>item&&validRoomCode(item.code)).map(item=>({code:item.code,opened:Number(item.opened)||0,players:Array.isArray(item.players)?item.players.slice(0,4).map(String):[],games:Number(item.games)||0,unavailable:!!item.unavailable}));
+ arr=arr.filter(item=>item&&validRoomCode(item.code)).map(item=>({code:item.code,opened:Number(item.opened)||0,players:Array.isArray(item.players)?item.players.slice(0,4).map(String):[],games:Number(item.games)||0,unavailable:!!item.unavailable,endedAt:Number(item.endedAt)||null}));
  const legacy=normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY));if(validRoomCode(legacy)&&!arr.some(item=>item.code===legacy))arr.push({code:legacy,opened:0,players:[],games:0});
  return Array.from(new Map(arr.map(item=>[item.code,item])).values()).sort((a,b)=>b.opened-a.opened);
 }
@@ -496,7 +500,7 @@ function rememberRoom(code,roomState,touch){
    const players=Array.isArray(roomState.players)?roomState.players:Object.values(roomState.players||{});
    if(players.length>=2&&players.length<=4)entry.players=players.map(p=>registeredPlayerName(p)).slice(0,4);
    const events=Array.isArray(roomState.events)?roomState.events:Object.values(roomState.events||{});
-   entry.games=events.filter(e=>e?.kind==='game').length;
+   entry.games=events.filter(e=>e?.kind==='game').length;entry.endedAt=Number(roomState.endedAt)||null;
  }
  persistSavedRooms([entry,...rooms.filter(r=>r.code!==code)].sort((a,b)=>b.opened-a.opened));
 }
@@ -511,7 +515,7 @@ function renderSavedRooms(){
  $('sessionsList').innerHTML=rooms.length?rooms.map(r=>{
   const names=r.players.length?r.players.join(' · '):'Open to load player names';
   const last=r.opened?new Date(r.opened).toLocaleString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Previously visited';
-  return `<div class="savedRoom"><button type="button" class="savedRoomInfo" data-open-room="${escapeHtml(r.code)}" aria-label="Open room ${escapeHtml(r.code)}"><span class="savedRoomTop"><strong class="savedRoomCode">${escapeHtml(r.code)}</strong>${r.code===session.code?'<span class="savedRoomBadge">CURRENT</span>':''}</span><span class="savedRoomPeople">${escapeHtml(names)}</span><span class="savedRoomMeta">${r.games} completed game${r.games===1?'':'s'} · ${escapeHtml(last)}</span></button><button type="button" class="savedRoomForget" data-forget-room="${escapeHtml(r.code)}" aria-label="Remove room ${escapeHtml(r.code)} from this device">Forget</button></div>`;
+  return `<div class="savedRoom"><button type="button" class="savedRoomInfo" data-open-room="${escapeHtml(r.code)}" aria-label="Open room ${escapeHtml(r.code)}"><span class="savedRoomTop"><strong class="savedRoomCode">${escapeHtml(r.code)}</strong>${r.code===session.code?'<span class="savedRoomBadge">CURRENT</span>':''}${r.endedAt?'<span class="savedRoomBadge endedRoomBadge">ENDED</span>':''}</span><span class="savedRoomPeople">${escapeHtml(names)}</span><span class="savedRoomMeta">${r.games} completed game${r.games===1?'':'s'} · ${escapeHtml(last)}</span></button><button type="button" class="savedRoomForget" data-forget-room="${escapeHtml(r.code)}" aria-label="Remove room ${escapeHtml(r.code)} from this device">Forget</button></div>`;
  }).join(''):`<div class="empty">${q?'No matching sessions.':'No saved sessions yet. Create one or join with a room code.'}</div>`;
 }
 function showSessions(){
@@ -542,7 +546,7 @@ const LAST_ROOM_KEY='sg_numberball_v05_recent_room';
 const SAVED_ROOMS_KEY='sg_numberball_v071_saved_rooms';
 const $=id=>document.getElementById(id);
 const defaultNames=['Player 1','Player 2','Player 3','Player 4'];
-const defaults=(count=4)=>({players:defaultNames.slice(0,count).map((name,i)=>({id:'p'+(i+1),name})),rates:{bonus:1,game:2,foul:1},selected:'p1',events:[],revision:0,tableSettlement:null});
+const defaults=(count=4)=>({players:defaultNames.slice(0,count).map((name,i)=>({id:'p'+(i+1),name})),rates:{bonus:1,game:2,foul:1},selected:'p1',events:[],revision:0,tableSettlement:null,endedAt:null,endedBy:'',endedGames:null});
 let state=defaults();
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>(n<0?'−':'')+Math.abs(n).toLocaleString('en-SG',{maximumFractionDigits:0});
@@ -623,7 +627,7 @@ function netTransfers(balances){
  while(i<debt.length&&j<credit.length){const amount=Math.min(debt[i].amount,credit[j].amount);if(amount>0)lines.push({from:debt[i].id,to:credit[j].id,amount});debt[i].amount-=amount;credit[j].amount-=amount;if(!debt[i].amount)i++;if(!credit[j].amount)j++;}
  return lines;
 }
-async function record(event){event.time=new Date().toISOString();event.id=generateId();event.writer=session.uid||'offline';return commit(draft=>{if(!draft.players.some(p=>p.id===event.actor)||Object.keys(event.deltas||{}).length!==draft.players.length||!Object.keys(event.deltas||{}).every(id=>draft.players.some(p=>p.id===id)))return false;if(['bonus','game','foul'].includes(event.kind)&&draft.rates[event.kind]!==event.rate)return false;const item={...event,calculationVersion:2,gameNo:1+draft.events.filter(e=>e.kind==='game').length};draft.events.push(item);});}
+async function record(event){if(state.endedAt){notify('Session ended · scoring locked');return false;}event.time=new Date().toISOString();event.id=generateId();event.writer=session.uid||'offline';return commit(draft=>{if(!draft.players.some(p=>p.id===event.actor)||Object.keys(event.deltas||{}).length!==draft.players.length||!Object.keys(event.deltas||{}).every(id=>draft.players.some(p=>p.id===id)))return false;if(['bonus','game','foul'].includes(event.kind)&&draft.rates[event.kind]!==event.rate)return false;const item={...event,calculationVersion:2,gameNo:1+draft.events.filter(e=>e.kind==='game').length};draft.events.push(item);});}
 // A Bao "given" means exactly one other player paid the whole result.
 // Crucially, the automatic 1-to-1 payment in 2-player mode is NOT Bao.
 function soleBaoPayer(event){
@@ -740,8 +744,21 @@ function render(){
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
  const actionHint=state.players.length===2?'1-to-1 payout':'All / Bao';$('bonusActionHint').textContent=actionHint;$('gameActionHint').textContent=actionHint;
  if($('orderDialog').open)renderOrderDraft();
- const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}$('gameNo').textContent=String(gameNo()).padStart(2,'0');$('poolStat').textContent=fmt(t.pool);$('undoBtn').disabled=!state.events.length;$('selectedBadge').textContent=name(state.selected);
- $('players').innerHTML=state.players.map(p=>{const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}"><div class="phead"><span class="avatar">${escapeHtml(label.primary[0]?.toUpperCase()||'P')}</span><span class="indicator">${p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
+ const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}const ended=!!state.endedAt, completedGames=state.events.filter(e=>e.kind==='game').length;
+ $('gameNo').textContent=String(ended?(state.endedGames??completedGames):gameNo()).padStart(2,'0');
+ $('gameNoLabel').textContent=ended?'GAMES':'GAME';
+ $('sessionEndedNotice').hidden=!ended;
+ $('scorePlayerHeading').textContent=ended?'Final scores':`Who's scoring?`;
+ $('scorePlayerGuide').textContent=ended?'Session closed':'Tap a player';
+ $('dockSectionLabel').textContent=ended?'SESSION CLOSED':'SCORING FOR';
+ $('sessionEndedCount').textContent=String(state.endedGames??completedGames)+' completed '+((state.endedGames??completedGames)===1?'game':'games');
+ $('endSessionBtn').disabled=ended||completedGames===0;
+ $('endSessionBtn').textContent=ended?'✓ Session ended':'■ End session';
+ $('quickScoringPanel').classList.toggle('sessionLocked',ended);
+ $('endedDockMessage').hidden=!ended;
+ for(const id of ['gameBtn','bonusBtn','foulBtn','adjustBtn','undoBtn','settingsBtn','orderBtn','resetBtn'])$(id).disabled=ended||(id==='undoBtn'&&!state.events.length);
+ $('poolStat').textContent=fmt(t.pool);$('selectedBadge').textContent=ended?`${completedGames} games completed`:name(state.selected);
+ $('players').innerHTML=state.players.map(p=>{const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${!ended&&p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}" ${ended?'disabled':''}><div class="phead"><span class="avatar">${escapeHtml(label.primary[0]?.toUpperCase()||'P')}</span><span class="indicator">${ended?'FINAL SCORE':p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
  $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{state.selected=b.dataset.player;save();render()});
  
  const events=state.events.slice().reverse().slice(0,30);
@@ -753,7 +770,7 @@ function render(){
    return `<div class="entry"><div><b>${escapeHtml(name(e.actor))} · ${kind}</b><small>Game ${e.gameNo} · ${new Date(e.time).toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'})} · ${desc}</small></div><span class="value">${e.kind==='foul'?'−':'+'}${fmt(amount)}</span></div>`;
  }).join(''):'<div class="empty">No results recorded yet.</div>';
  $('players').dataset.count=String(state.players.length);
- $('dockActionTip').textContent=state.players.length===2?'Game & bonus are one tap':'Choose All or Bao on the next screen';
+ $('dockActionTip').textContent=ended?'Final results saved':state.players.length===2?'Game & bonus are one tap':'Choose All or Bao on the next screen';
  const latest=events[0];
  if(latest){
    const label=name(latest.actor);
@@ -909,6 +926,26 @@ $('settingsForm').onsubmit=async e=>{e.preventDefault();const count=Number($('pl
   const legacy=affected.filter(e=>!valuedEvent(e).recalculated).length;
   confirmAction('Recalculate entire session?',`${changed}. Revalue ${affected.length-legacy} past scoring events, including earlier games. ${legacy?legacy+' legacy event(s) lack details and will retain their original value. ':''}Manual adjustments remain fixed.`,apply);
  }else apply();};
+$('endSessionBtn').onclick=()=>{
+ const total=state.events.filter(e=>e.kind==='game').length;
+ if(state.endedAt){notify('Session already ended');return;}
+ if(total<1){notify('Finish a game before ending this session');return;}
+ const last=state.events[state.events.length-1];
+ if(last?.kind!=='game'){notify('There are results after the last game win. Finish the current game first.');return;}
+ const expectedRevision=state.revision,code=session.code;
+ confirmAction('End this session?',`You have finished ${total} game${total===1?'':'s'}. End the session now? Everyone will see the completed scoreboard. No Game ${total+1} will start, and Game, Bonus, Foul, Undo, Settings and Player Order will be locked. Stats, history and table settlement remain available.`,async()=>{
+  if(session.code!==code){notify('Room changed. End cancelled.');return;}
+  const doneAt=Date.now();
+  if(await commit(draft=>{
+   if(draft.revision!==expectedRevision||draft.endedAt)return false;
+   const games=draft.events.filter(e=>e.kind==='game').length;
+   if(!games||draft.events[draft.events.length-1]?.kind!=='game'||games!==total)return false;
+   draft.endedAt=doneAt;draft.endedBy=session.uid||'';draft.endedGames=games;
+  },'Session changed while confirmation was open. Check the latest score and try again.')){
+   notify(`Session ended · ${total} games completed`);
+  }
+ },'End session');
+};
 $('resetBtn').onclick=()=>confirmAction('Reset session?',`Erase all ${state.events.length} results, scores and foul counts?`,async()=>{if(await commit(draft=>{draft.events=[];draft.tableSettlement=null}))notify('Session reset')});
 for(const btn of document.querySelectorAll('[data-step-target]'))btn.onclick=()=>{const el=$(btn.dataset.stepTarget),min=Number(el.min||0),max=Number(el.max||10000);let v=Number(el.value);if(!Number.isFinite(v))v=min;el.value=String(Math.max(min,Math.min(max,Math.round(v)+Number(btn.dataset.step))));el.dispatchEvent(new Event('input',{bubbles:true}))};
 // Table-fee settlement: store the bill and upfront payer in Firebase, never as
@@ -1076,7 +1113,7 @@ $('tablePayer').addEventListener('change',renderSettlement);
 $('tableSaveBtn').onclick=async()=>{
  const draft=fieldBill();if(!draft){notify('Enter a valid table bill and payer');return;}
  const roomCode=session.code;
- if(await commit(data=>{if(session.code!==roomCode||!data.players.some(p=>p.id===draft.payerId))return false;data.tableSettlement=draft;})){
+ if(await commit(data=>{if(session.code!==roomCode||!data.players.some(p=>p.id===draft.payerId))return false;data.tableSettlement=draft;},'Table bill changed; retry.',{allowEnded:true})){
   tableDraftDirty=false;notify('Table bill saved for everyone');
   renderSettlement();
  }
@@ -1084,7 +1121,7 @@ $('tableSaveBtn').onclick=async()=>{
 $('tableClearBtn').onclick=()=>{
  if(!state.tableSettlement)return;
  confirmAction('Clear table bill?','Remove the recorded table bill and upfront payer for everyone? Game and foul results will be kept.',async()=>{
-  if(await commit(draft=>{draft.tableSettlement=null;})){
+  if(await commit(draft=>{draft.tableSettlement=null;},'Table bill changed; retry.',{allowEnded:true})){
    syncTableFields();tableDraftDirty=false;renderSettlement();notify('Table bill cleared');
   }
  },'Clear table bill');
