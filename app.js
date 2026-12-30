@@ -24,6 +24,7 @@ function setBusy(busy,text=''){
 }
 function showWelcome(){showSessions()}
 function startRoom(mode,code,initialState){
+ clearScoreboardPhotos();
  session.mode=mode;session.code=code;session.connected=false;session.dataReady=false;
  resetActivityWatch(code);
  state=normalise(initialState);
@@ -191,6 +192,54 @@ function drawProfilePhoto(prefix,name,photo){
  initials.textContent=String(name||'?').trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||'').join('').toUpperCase()||'?';
  if(validProfilePhoto(photo)){img.onerror=()=>{img.hidden=true;initials.hidden=false;};img.src=photo;img.hidden=false;initials.hidden=true;}
  else{img.removeAttribute('src');img.hidden=true;initials.hidden=false;}
+}
+// Reuse the existing photo node, subscribing to only the 2–4 current players.
+const scoreboardPhotos=new Map();
+function clearScoreboardPhotos(){
+ const entries=[...scoreboardPhotos.values()];scoreboardPhotos.clear();
+ for(const entry of entries)if(entry.unsubscribe)entry.unsubscribe();
+}
+function scoreboardPhotoMarkup(player,label){
+ const id=validProfileId(player.profileId)?player.profileId:'';
+ return `<span class="avatar scoreAvatar" data-score-avatar="${escapeHtml(id)}" aria-hidden="true"><span class="scoreAvatarInitial">${escapeHtml(label.primary[0]?.toUpperCase()||'P')}</span><img class="scoreAvatarImage" alt="" hidden></span>`;
+}
+function paintScoreboardPhotos(onlyId){
+ if($('appShell').hidden)return;
+ $('players').querySelectorAll('[data-score-avatar]').forEach(holder=>{
+  const id=holder.dataset.scoreAvatar;if(onlyId&&id!==onlyId)return;
+  const photo=scoreboardPhotos.get(id)?.value,img=holder.querySelector('.scoreAvatarImage'),initial=holder.querySelector('.scoreAvatarInitial');
+  if(!img||!initial)return;
+  if(validProfilePhoto(photo)){
+   img.onerror=()=>{img.hidden=true;initial.hidden=false;};
+   img.hidden=false;initial.hidden=true;
+   if(img.getAttribute('src')!==photo)img.src=photo;
+  }else{img.hidden=true;initial.hidden=false;img.removeAttribute('src');}
+ });
+}
+function watchScoreboardPhotos(){
+ if(session.mode!=='live'||$('appShell').hidden){clearScoreboardPhotos();return;}
+ const wanted=new Set(state.players.map(p=>p.profileId).filter(validProfileId));
+ for(const [id,entry] of scoreboardPhotos)if(!wanted.has(id)){scoreboardPhotos.delete(id);if(entry.unsubscribe)entry.unsubscribe();}
+ const newEntries=[];
+ for(const id of wanted)if(!scoreboardPhotos.has(id)){const entry={value:null,unsubscribe:null};scoreboardPhotos.set(id,entry);newEntries.push([id,entry]);}
+ if(newEntries.length)void subscribeScoreboardPhotos(newEntries);
+}
+async function subscribeScoreboardPhotos(entries){
+ let fb;
+ try{fb=await ensureFirebase();}catch(e){return;}
+ for(const [id,entry] of entries){
+  if(scoreboardPhotos.get(id)!==entry)continue;
+  const update=value=>{
+   if(scoreboardPhotos.get(id)!==entry)return;
+   const photo=validProfilePhoto(value)?value:null;
+   if(entry.value===photo)return;
+   entry.value=photo;paintScoreboardPhotos(id);
+  };
+  try{
+   const unsubscribe=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'playerAvatars/'+id),snap=>update(snap.val()),()=>update(null));
+   if(scoreboardPhotos.get(id)===entry)entry.unsubscribe=unsubscribe;else unsubscribe();
+  }catch(e){update(null);}
+ }
 }
 async function loadProfilePhoto(p){
  const token=++photoToken;profilePhoto=null;photoStatus='loading';drawProfilePhoto('profileAvatar',p.name,null);
@@ -943,14 +992,14 @@ function renderSavedRooms(){
  }).join(''):`<div class="empty">${q?'No matching sessions.':'No saved sessions yet. Create one or join with a room code.'}</div>`;
 }
 function showSessions(){
- clearAnnouncements();
+ clearAnnouncements();clearScoreboardPhotos();
  $('appShell').hidden=true;$('sessionsScreen').hidden=false;window.scrollTo(0,0);
  $('sessionSearch').value='';renderSavedRooms();refreshSavedRoomDetails();
  const url=new URL(location.href);url.searchParams.delete('room');
  if(location.protocol==='https:'||location.protocol==='http:')history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
 async function openSavedRoom(code){
- if(session.mode==='live'&&session.code===code){$('sessionsScreen').hidden=true;$('appShell').hidden=false;window.scrollTo(0,0);return}
+ if(session.mode==='live'&&session.code===code){$('sessionsScreen').hidden=true;$('appShell').hidden=false;window.scrollTo(0,0);render();return}
  await joinFromInput(code);
 }
 async function refreshSavedRoomDetails(){
@@ -1192,8 +1241,9 @@ function render(){
  $('endedDockMessage').hidden=!ended;
  for(const id of ['gameBtn','bonusBtn','foulBtn','adjustBtn','undoBtn','settingsBtn','orderBtn','resetBtn'])$(id).disabled=ended||(id==='undoBtn'&&!state.events.length);
  $('poolStat').textContent=fmt(t.pool);$('selectedBadge').textContent=ended?`${completedGames} games completed`:name(state.selected);
- $('players').innerHTML=state.players.map(p=>{const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${!ended&&p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}" ${ended?'disabled':''}><div class="phead"><span class="avatar">${escapeHtml(label.primary[0]?.toUpperCase()||'P')}</span><span class="indicator">${ended?'FINAL SCORE':p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
+ $('players').innerHTML=state.players.map(p=>{const label=scoreboardPlayerLabel(p);return `<button type="button" class="player ${!ended&&p.id===state.selected?'active':''}" data-player="${escapeHtml(p.id)}" aria-label="Select ${escapeHtml(label.primary)}${label.secondary?' ('+escapeHtml(label.secondary)+')':''}" aria-pressed="${p.id===state.selected}" ${ended?'disabled':''}><div class="phead">${scoreboardPhotoMarkup(p,label)}<span class="indicator">${ended?'FINAL SCORE':p.id===state.selected?'● ACTIVE':'TAP TO SELECT'}</span></div><div class="pname">${escapeHtml(label.primary)}${label.secondary?`<span class="pRegisteredName">${escapeHtml(label.secondary)}</span>`:''}</div><div class="pscores"><span class="pvalue ${t.gameBalances[p.id]>0?'plus':t.gameBalances[p.id]<0?'minus':''}">${signed(t.gameBalances[p.id])}</span><span class="pfoul" title="Separate foul-pool contribution">(${signed(t.foulBalances[p.id])})</span></div><div class="pfoot"><span>★ ${t.games[p.id]} games</span><span>! ${t.fouls[p.id]} fouls</span></div></button>`;}).join('');
  $('players').querySelectorAll('[data-player]').forEach(b=>b.onclick=()=>{state.selected=b.dataset.player;save();render()});
+ watchScoreboardPhotos();paintScoreboardPhotos();
  
  const events=state.events.slice().reverse().slice(0,30);
  $('activityCount').textContent=state.events.length+' RESULT'+(state.events.length===1?'':'S');
