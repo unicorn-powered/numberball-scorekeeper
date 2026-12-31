@@ -18,7 +18,7 @@ const collect = raw => Array.isArray(raw)?raw.filter(Boolean):raw&&typeof raw===
 function normaliseRoom(code,raw){
  const d=raw?.data||{};const players=collect(d.players).filter(p=>p&&typeof p.id==='string');const events=collect(d.events).filter(e=>e&&typeof e.kind==='string');
  const rates={game:Number(d.rates?.game??2),bonus:Number(d.rates?.bonus??1),foul:Number(d.rates?.foul??1)};
- const stats=Object.fromEntries(players.map(p=>[p.id,{game:0,bonus:0,foul:0,baoGame:0,baoBonus:0,net:0,foulCost:0}]));
+ const stats=Object.fromEntries(players.map(p=>[p.id,{game:0,bonus:0,foul:0,baoGame:0,baoBonus:0,bonusBallFouls:0,bonusFoulReceived:0,net:0,foulCost:0}]));
  let pool=0, wins=0, bonuses=0, fouls=0;
  for(const e of events){
   const v=valuedEvent(e,rates,players);
@@ -28,19 +28,38 @@ function normaliseRoom(code,raw){
   if(players.length>2 && ['game','bonus'].includes(e.kind) && Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]!==e.actor && stats[e.payers[0]]){
    stats[e.payers[0]][e.kind==='game'?'baoGame':'baoBonus']++;
   }
-  if(e.kind==='foul')pool+=Number(v.poolDelta)||0;
-  else for(const [pid,delta] of Object.entries(v.deltas))if(stats[pid])stats[pid].net+=Number(delta)||0;
+  if(e.kind==='foul'){
+   pool+=Number(v.poolDelta)||0;const penalty=bonusFoulAllocation(e,rates,players);
+   if(penalty){stats[e.actor].bonusBallFouls++;if(penalty.bao)stats[e.actor].baoBonus++;for(const id of Object.keys(penalty.receivers))stats[id].bonusFoulReceived++;}
+  }
+  for(const [pid,delta] of Object.entries(v.deltas))if(stats[pid])stats[pid].net+=Number(delta)||0;
  }
  const createdAt=Number(raw?.createdAt)||0;
  const latest=Math.max(createdAt,...events.map(e=>dateFromEvent(e,createdAt)));
  return {code,raw,players,events,rates,stats,pool,gameCount:wins,bonusCount:bonuses,foulCount:fouls,createdAt,latest,bill:d.tableSettlement||null};
 }
 // Same Option A rate-recalculation semantics as the live scorekeeper.
+// A bonus-ball foul is a single ledger event: one foul-pool fee and one
+// player-to-player transfer. Store recipient IDs (not positions) for replay.
+function bonusFoulAllocation(event,rates,players){
+ if(event?.kind!=='foul'||!['first','all'].includes(event.bonusFoul)||Number(event.quantity)!==1)return null;
+ const ids=players.map(p=>p.id),others=ids.filter(id=>id!==event.actor),rate=Number(rates.bonus);
+ if(!ids.includes(event.actor)||!others.length||!Number.isSafeInteger(rate)||rate<0||rate>10000)return null;
+ const first=event.bonusFoul==='first';
+ if(first&&!others.includes(event.bonusRecipient))return null;
+ const receivers=Object.fromEntries((first?[event.bonusRecipient]:others).map(id=>[id,first?rate*others.length:rate]));
+ const total=rate*others.length,deltas=Object.fromEntries(ids.map(id=>[id,0]));
+ deltas[event.actor]=-total;for(const [id,amount] of Object.entries(receivers))deltas[id]=amount;
+ return {mode:event.bonusFoul,total,receivers,deltas,bao:first&&ids.length>2};
+}
 function valuedEvent(e,rates,players){
  const ids=players.map(p=>p.id),old=e.deltas||{};
  if(e.kind==='foul'){
   const qty=Number(e.quantity);
-  if(Number.isSafeInteger(qty)&&qty>=0)return {amount:qty*rates.foul,poolDelta:qty*rates.foul,deltas:{}};
+  if(Number.isSafeInteger(qty)&&qty>=0){
+   const poolDelta=qty*rates.foul,penalty=bonusFoulAllocation(e,rates,players);
+   return {amount:poolDelta+(penalty?.total||0),poolDelta,deltas:penalty?.deltas||{}};
+  }
   return {amount:Number(e.poolDelta??e.amount??0),poolDelta:Number(e.poolDelta??e.amount??0),deltas:{}};
  }
  if(e.kind==='game'||e.kind==='bonus'){
@@ -145,19 +164,21 @@ function renderRoomDetail(code){
  activeRoom=code;renderRooms();const el=$('roomDetail');el.hidden=false;
  const pname=id=>adminPlayerName(r.players.find(p=>p.id===id));
  const total=r.players.reduce((s,p)=>s+(r.stats[p.id]?.net||0),0);
- const playerRows=r.players.map(p=>{const t=r.stats[p.id]||{};const n=Number(t.net)||0;return `<tr><td><b>${escapeHtml(adminPlayerName(p))}</b>${p.profileId?'<br><small style="color:#a2b8c8">Linked profile</small>':''}</td><td>${t.game||0}</td><td>${t.bonus||0}</td><td>${t.foul||0}</td><td>${(t.baoGame||0)+(t.baoBonus||0)}</td><td class="${n<0?'negative':'positive'}">${escapeHtml(signed(n))}</td></tr>`;}).join('');
+ const playerRows=r.players.map(p=>{const t=r.stats[p.id]||{};const n=Number(t.net)||0;return `<tr><td><b>${escapeHtml(adminPlayerName(p))}</b>${p.profileId?'<br><small style="color:#a2b8c8">Linked profile</small>':''}</td><td>${t.game||0}</td><td>${t.bonus||0}</td><td>${t.foul||0}${t.bonusBallFouls?'<br><small style="color:var(--muted)">'+t.bonusBallFouls+' bonus ball</small>':''}</td><td>${(t.baoGame||0)+(t.baoBonus||0)}</td><td class="${n<0?'negative':'positive'}">${escapeHtml(signed(n))}</td></tr>`;}).join('');
  const logs=[...r.events].reverse().map(e=>{
   let title='Recorded action';
   if(e.kind==='game')title=pname(e.actor)+' won the game';
   if(e.kind==='bonus')title=pname(e.actor)+' scored a bonus';
-  if(e.kind==='foul')title=pname(e.actor)+' fouled × '+(Number(e.quantity)||1);
+  if(e.kind==='foul')title=pname(e.actor)+(e.bonusFoul?' · Bonus ball foul ('+(e.bonusFoul==='first'?'first shot':'all opponents')+')':' fouled × '+(Number(e.quantity)||1));
   if(e.kind==='manual')title='Manual score adjustment';
   const v=valuedEvent(e,r.rates,r.players);
   let detail='Game '+(e.gameNo||'—');
+  const penalty=bonusFoulAllocation(e,r.rates,r.players);
+  if(penalty)detail+=' · Pool +'+dollars(v.poolDelta)+' · '+(penalty.bao?'Bonus Bao to ':'Bonus to ')+Object.entries(penalty.receivers).map(([id,amount])=>pname(id)+' '+dollars(amount)).join(', ');
   if(['game','bonus'].includes(e.kind)&&Array.isArray(e.payers))detail+=' · Paid by '+e.payers.map(pname).join(', ');
   if(e.kind==='manual'&&e.reason)detail+=' · '+String(e.reason);
   detail+=' · '+dt(dateFromEvent(e,r.createdAt));if(e.correctedAt)detail+=' · Edited '+dt(e.correctedAt);
-  return `<div class="event"><div><b>${escapeHtml(title)}</b><small>${escapeHtml(detail)}</small></div><strong class="eventAmount">${escapeHtml(dollars(e.kind==='foul'?v.poolDelta:v.amount))}</strong></div>`;
+  return `<div class="event"><div><b>${escapeHtml(title)}</b><small>${escapeHtml(detail)}</small></div><strong class="eventAmount">${escapeHtml(dollars(e.kind==='foul'&&e.bonusFoul?-v.amount:e.kind==='foul'?v.poolDelta:v.amount))}</strong></div>`;
  }).join('');
  const bill=r.bill&&Number.isSafeInteger(Number(r.bill.costCents))?`<div class="bill"><b>Table bill:</b> $${(Number(r.bill.costCents)/100).toFixed(2)} · Paid upfront by <b>${escapeHtml(pname(r.bill.payerId))}</b> · Foul pool ${escapeHtml(dollars(r.pool))}. Open the live scoreboard to view the current combined settlement.</div>`:'<div class="bill">Table bill not entered yet. Foul pool '+escapeHtml(dollars(r.pool))+'.</div>';
  const roomLink='./index.html?room='+encodeURIComponent(code);
@@ -167,7 +188,7 @@ function renderRoomDetail(code){
 }
 function profileTotals(p,start){
  const linked=rooms.map(r=>({r,player:r.players.find(x=>x.profileId===p.id)})).filter(x=>x.player);
- const totals={games:0,wins:0,bonus:0,foul:0,baoGame:0,baoBonus:0,net:0,foulCost:0};
+ const totals={games:0,wins:0,bonus:0,foul:0,baoGame:0,baoBonus:0,baoBonusReceived:0,bonusBallFouls:0,bonusFoulReceived:0,net:0,foulCost:0};
  const sessions=[];
  for(const {r,player} of linked){
   const line={room:r.code,createdAt:r.createdAt,games:0,wins:0,bonuses:0,fouls:0,net:0};
@@ -178,6 +199,9 @@ function profileTotals(p,start){
    if(e.kind==='bonus'&&e.actor===player.id){totals.bonus++;line.bonuses++;}
    if(e.kind==='foul'&&e.actor===player.id){const q=Number(e.quantity)||0;totals.foul+=q;line.fouls+=q;totals.foulCost+=Number(v.poolDelta)||0;}
    if(r.players.length>2&&['game','bonus'].includes(e.kind)&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]===player.id&&e.actor!==player.id)totals[e.kind==='game'?'baoGame':'baoBonus']++;
+   if(r.players.length>2&&e.kind==='bonus'&&e.actor===player.id&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]!==player.id&&r.players.some(x=>x.id===e.payers[0]))totals.baoBonusReceived++;
+   const penalty=bonusFoulAllocation(e,r.rates,r.players);
+   if(penalty){if(e.actor===player.id){totals.bonusBallFouls++;if(penalty.bao)totals.baoBonus++;}if(Object.hasOwn(penalty.receivers,player.id)){totals.bonusFoulReceived++;if(penalty.bao)totals.baoBonusReceived++;}}
    const n=Number(v.deltas?.[player.id])||0;totals.net+=n;line.net+=n;
   }
   if(line.games||line.bonuses||line.fouls||line.net||r.createdAt>=start)sessions.push(line);
@@ -196,7 +220,7 @@ function renderProfileDetail(id){
  const info=profileTotals(p,periodStart($('adminPlayerPeriod').value)),t=info.totals;
  const winrate=t.games?Math.round(t.wins/t.games*100):0;
  const rows=info.sessions.map(s=>`<tr><td><button type="button" class="secondary" data-room-from-profile="${escapeHtml(s.room)}">${escapeHtml(s.room)}</button><small style="display:block;color:var(--muted)">${escapeHtml(dt(s.createdAt))}</small></td><td>${s.games}</td><td>${s.wins}</td><td>${s.bonuses}</td><td>${s.fouls}</td><td class="${s.net<0?'negative':'positive'}">${escapeHtml(signed(s.net))}</td></tr>`).join('');
- el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}${p.archivedAt?' · ARCHIVED':''}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary recordArchive" id="archivePlayerDetail">${p.archivedAt?'Restore player':'Archive player'}</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete permanently</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Game Bao given</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao given</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
+ el.innerHTML=`<div class="detailHead"><div><p class="kicker">Player profile · ${escapeHtml(p.shortCode||'')}${p.archivedAt?' · ARCHIVED':''}</p><h2>${escapeHtml(p.name)}</h2><p class="muted">${escapeHtml(p.note||'No note')} · ${info.linkedRooms} total linked sessions</p></div><div class="detailHeaderBtns"><button type="button" class="secondary" id="renamePlayerDetail">✎ Edit name</button><button type="button" class="secondary recordArchive" id="archivePlayerDetail">${p.archivedAt?'Restore player':'Archive player'}</button><button type="button" class="secondary danger deleteDanger" id="deletePlayerDetail">Delete permanently</button><button type="button" class="secondary" id="closePlayerDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Win rate</small><strong style="color:var(--accent)">${winrate}%</strong></div><div class="detailCell"><small>Won / Played</small><strong>${t.wins}/${t.games}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--purple)">${t.bonus}</strong></div><div class="detailCell"><small>Fouls</small><strong style="color:var(--pink)">${t.foul}</strong></div><div class="detailCell"><small>Game Bao given</small><strong>${t.baoGame}</strong></div><div class="detailCell"><small>Bonus Bao given</small><strong>${t.baoBonus}</strong></div><div class="detailCell"><small>Bonus Bao received</small><strong>${t.baoBonusReceived}</strong></div><div class="detailCell"><small>Bonus ball fouls</small><strong>${t.bonusBallFouls}</strong></div><div class="detailCell"><small>Bonus foul payments received</small><strong>${t.bonusFoulReceived}</strong></div><div class="detailCell"><small>Game / Bonus net</small><strong style="font-size:17px;color:${t.net<0?'var(--pink)':'var(--mint)'}">${escapeHtml(signed(t.net))}</strong></div></div><div class="sectionTitle">Linked sessions (selected date period)</div><div class="tableWrap"><table><thead><tr><th>Room</th><th>Played</th><th>Won</th><th>Bonus</th><th>Foul</th><th>Net</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No linked results for this period.</td></tr>'}</tbody></table></div><p class="muted" style="margin-top:9px">Win rate is games won ÷ all completed games played in joined sessions. Guest players without a linked profile are not included. Table fees excluded.</p>`;
  $('closePlayerDetail').onclick=()=>{el.hidden=true;activeProfile=null;renderProfiles();};
  $('renamePlayerDetail').onclick=()=>openRenameProfile(p.id);
  $('archivePlayerDetail').onclick=()=>openArchiveConfirm(p.id);

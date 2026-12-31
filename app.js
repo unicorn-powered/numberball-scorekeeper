@@ -361,16 +361,22 @@ function profileHistoryTotals(profileId,roomData,createdAt=0){
   const won=e.kind==='game'&&e.actor===player.id;
   const actor=players.find(p=>p.id===e.actor);
   const payer=Array.isArray(e.payers)&&e.payers.length===1?players.find(p=>p.id===e.payers[0]):null;
-  const bao=players.length>2&&['game','bonus'].includes(e.kind)&&actor&&payer&&actor.id!==payer.id;
-  const given=bao&&payer.id===player.id,received=bao&&actor.id===player.id;
-  const counter=given?actor:received?payer:null;
-  const baoAmount=bao?Math.abs(Number(v.deltas?.[payer.id])||0):0;
-  const gameNet=e.kind==='foul'?0:Number(v.deltas?.[player.id]||0);
+  const penalty=bonusFoulAllocation(e,rates,players);
+  const baoKind=penalty?.bao?'bonus':players.length>2&&['game','bonus'].includes(e.kind)&&actor&&payer&&actor.id!==payer.id?e.kind:null;
+  const baoPayer=penalty?.bao?actor:payer,baoReceiver=penalty?.bao?players.find(p=>p.id===e.bonusRecipient):actor;
+  const given=!!baoKind&&baoPayer?.id===player.id,received=!!baoKind&&baoReceiver?.id===player.id;
+  const counter=given?baoReceiver:received?baoPayer:null;
+  const baoAmount=baoKind?Math.abs(Number(v.deltas?.[baoPayer.id])||0):0;
+  const gameNet=Number(v.deltas?.[player.id]||0);
   const foulCost=e.kind==='foul'&&e.actor===player.id?Number(v.poolDelta)||0:0;
   // A direct payment to/from this player, attributed to the actual payer.
   // Recalculated values are used; foul charges are never player-to-player.
   const transfers=[];
-  if(actor&&e.kind!=='foul'){
+  if(actor&&penalty){
+   if(actor.id===player.id){
+    for(const [id,amount] of Object.entries(penalty.receivers))if(amount>0)transfers.push({id:players.find(p=>p.id===id)?.profileId||null,amount:-amount});
+   }else if(gameNet>0)transfers.push({id:actor.profileId||null,amount:gameNet});
+  }else if(actor&&e.kind!=='foul'){
    if(actor.id===player.id){
     for(const other of players.filter(q=>q.id!==player.id)){
      const n=-(Number(v.deltas?.[other.id])||0);
@@ -378,7 +384,7 @@ function profileHistoryTotals(profileId,roomData,createdAt=0){
     }
    }else if(gameNet<0)transfers.push({id:actor.profileId||null,amount:gameNet});
   }
-  const record={ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,baoGame:given&&e.kind==='game'?1:0,baoBonus:given&&e.kind==='bonus'?1:0,baoGameReceived:received&&e.kind==='game'?1:0,baoBonusReceived:received&&e.kind==='bonus'?1:0,baoAmount,baoCounter:counter?{id:counter.profileId||null,name:counter.name}:null,transfers,gameNet,foulCost,net:gameNet-foulCost};
+  const record={ts,kind:e.kind,games:e.kind==='game'?1:0,won:won?1:0,bonuses:e.kind==='bonus'&&e.actor===player.id?1:0,fouls:e.kind==='foul'&&e.actor===player.id?Number(e.quantity)||0:0,bonusBallFouls:penalty&&actor?.id===player.id?1:0,bonusFoulReceived:penalty&&Object.hasOwn(penalty.receivers,player.id)?1:0,baoGame:given&&baoKind==='game'?1:0,baoBonus:given&&baoKind==='bonus'?1:0,baoGameReceived:received&&baoKind==='game'?1:0,baoBonusReceived:received&&baoKind==='bonus'?1:0,baoAmount,baoCounter:counter?{id:counter.profileId||null,name:counter.name}:null,transfers,gameNet,foulCost,net:gameNet-foulCost};
   record.baoEligibleGames=e.kind==='game'&&players.length>2?1:0;
   records.push(record);round.push(record);
   // Ledger is appended in scoring order; each Game win ends one round.
@@ -387,7 +393,7 @@ function profileHistoryTotals(profileId,roomData,createdAt=0){
  }
  return {player,records,rounds,players};
 }
-const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,baoEligibleGames:0,baoGame:0,baoBonus:0,baoGameReceived:0,baoBonusReceived:0,gameNet:0,foulCost:0,net:0});
+const emptyProfileStats=()=>({games:0,won:0,bonuses:0,fouls:0,bonusBallFouls:0,bonusFoulReceived:0,baoEligibleGames:0,baoGame:0,baoBonus:0,baoGameReceived:0,baoBonusReceived:0,gameNet:0,foulCost:0,net:0});
 function sumProfileRecords(records){const stats=emptyProfileStats();for(const r of records)for(const k of Object.keys(stats))stats[k]+=Number(r[k]||0);return stats;}
 function selectedProfileRounds(rooms){const from=periodStart(profilePeriod),now=Date.now();return rooms.flatMap(r=>r.rounds.filter(g=>g.ts>=from&&g.ts<=now).map(g=>({...g,room:r.room}))).sort((a,b)=>a.ts-b.ts);}
 function sumRounds(rounds){return sumProfileRecords(rounds.flatMap(r=>r.records));}
@@ -552,7 +558,7 @@ function renderComparison(){
  (career&&opponentCache.truncated?'<p class="compareCaption">Opponent: latest 100 linked sessions.</p>':'')+
  (!valid?'<p class="profileGraphEmpty">No completed games for this comparison.</p>':`
  <div class="compareRows">${row('Games played',a.games,b.games)}${row('Games won',a.won,b.won,career?null:true)}${row('Win rate',rate(a,'won'),rate(b,'won'),true,pct)}${row('Bonuses / game',rate(a,'bonuses'),rate(b,'bonuses'),true,dec)}${row('Fouls / game',rate(a,'fouls'),rate(b,'fouls'),false,dec)}${row('Game Bao / eligible game',rate(a,'baoGame'),rate(b,'baoGame'),null,dec)}${row('Bonus Bao / eligible game',rate(a,'baoBonus'),rate(b,'baoBonus'),null,dec)}${row('Net / game',rate(a,'net'),rate(b,'net'),true,v=>v==null?'—':profileSignedMoney(v))}</div>`)+
- (aShared.length?`<div class="profileSectionTitle"><h3>Direct record</h3><span>${aShared.length} shared games</span></div><div class="compareRows">${row('Game Bao given to other',direct(aShared,'baoGame',other.id),direct(bShared,'baoGame',me.id),false)}${row('Bonus Bao given to other',direct(aShared,'baoBonus',other.id),direct(bShared,'baoBonus',me.id),false)}${row('Direct net transfer',netDirect,-netDirect,null,profileSignedMoney)}</div><p class="rosterNote">Direct net covers recorded game, bonus and adjustment transfers between these two players only, not fouls or table settlement. All results here use completed rounds and the selected date range.</p>`:'');
+ (aShared.length?`<div class="profileSectionTitle"><h3>Direct record</h3><span>${aShared.length} shared games</span></div><div class="compareRows">${row('Game Bao given to other',direct(aShared,'baoGame',other.id),direct(bShared,'baoGame',me.id),false)}${row('Bonus Bao given to other',direct(aShared,'baoBonus',other.id),direct(bShared,'baoBonus',me.id),false)}${row('Direct net transfer',netDirect,-netDirect,null,profileSignedMoney)}</div><p class="rosterNote">Direct net covers game, bonus (including bonus ball foul payments) and adjustment transfers between these two players only, not foul-pool fees or table settlement. All results here use completed rounds and the selected date range.</p>`:'');
 }
 function bucketFor(ts){const d=new Date(ts);const dd=String(d.getDate()).padStart(2,'0'),mm=String(d.getMonth()+1).padStart(2,'0');
  if(profilePeriod==='all')return {key:`${d.getFullYear()}-${mm}`,label:`${mm}/${String(d.getFullYear()).slice(-2)}`};
@@ -595,7 +601,7 @@ function renderPlayerAnalytics(){
   {label:'Net / game',value:completed.games?profileSignedMoney(completed.net/completed.games):'—',cls:completed.net<0?'negative':completed.net>0?'positive':'neutral',detail:'Including fouls'}
  ];
  $('profileAverages').innerHTML=averages.map(a=>`<div class="profileAvgCard ${a.cls}"><span>${a.label}</span><strong>${a.value}</strong><small>${a.detail}</small></div>`).join('');
- const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Games lost',total.games-total.won],['Bonuses',total.bonuses],['Fouls',total.fouls]];
+ const items=[['Sessions',rooms.length],['Games played',total.games],['Games won',total.won],['Games lost',total.games-total.won],['Bonuses',total.bonuses],['Fouls',total.fouls],['Bonus ball fouls',total.bonusBallFouls],['Bonus foul payments received',total.bonusFoulReceived]];
  $('profileTotalsHeading').textContent=profilePeriod==='all'?'Career totals':'Period totals';
  $('profileLifetime').innerHTML=metricCards(items);
  $('profileBaoOverview').innerHTML=baoMetricCards(total);
@@ -863,6 +869,7 @@ function clearAnnouncements(){
 }
 function eventPhrase(e){
  const lines=announcementLines[e?.kind];if(!lines)return null;
+ if(e.kind==='foul'&&bonusFoulAllocation(e,state.rates,state.players))return {kind:'foul',text:name(e.actor)+' · '+foulActionLabel(e)+' · '+foulDescription(e)};
  const id=eventIdentity(e);let hash=2166136261;
  for(let i=0;i<id.length;i++)hash=Math.imul(hash^id.charCodeAt(i),16777619);
  const text=lines[(hash>>>0)%lines.length](name(e.actor),Math.max(1,Number(e.quantity)||1));
@@ -1049,11 +1056,54 @@ const zero=()=>Object.fromEntries(state.players.map(p=>[p.id,0]));
 const save=()=>{if(session.mode==='live'&&session.code){try{localStorage.setItem('sg_nb_selection_'+session.code,state.selected)}catch(e){console.warn(e)}}};
 function notify(msg){let el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(notify.timeout);notify.timeout=setTimeout(()=>el.classList.remove('show'),2300)}
 // Rate-based ledger. Legacy events with incomplete evidence retain their original value.
+// A bonus-ball foul is a single ledger event: one foul-pool fee and one
+// player-to-player transfer. Store recipient IDs (not positions) for replay.
+function bonusFoulAllocation(event,rates,players){
+ if(event?.kind!=='foul'||!['first','all'].includes(event.bonusFoul)||Number(event.quantity)!==1)return null;
+ const ids=players.map(p=>p.id),others=ids.filter(id=>id!==event.actor),rate=Number(rates.bonus);
+ if(!ids.includes(event.actor)||!others.length||!Number.isSafeInteger(rate)||rate<0||rate>10000)return null;
+ const first=event.bonusFoul==='first';
+ if(first&&!others.includes(event.bonusRecipient))return null;
+ const receivers=Object.fromEntries((first?[event.bonusRecipient]:others).map(id=>[id,first?rate*others.length:rate]));
+ const total=rate*others.length,deltas=Object.fromEntries(ids.map(id=>[id,0]));
+ deltas[event.actor]=-total;for(const [id,amount] of Object.entries(receivers))deltas[id]=amount;
+ return {mode:event.bonusFoul,total,receivers,deltas,bao:first&&ids.length>2};
+}
+
+function makeFoulEvent(actor,quantity,mode,recipient,rates,players){
+ const ids=players.map(p=>p.id),rate=Number(rates.foul);
+ if(!ids.includes(actor)||!validInt(rate)||!validInt(quantity,1,50))throw Error('Choose a valid player and 1–50 fouls.');
+ if(!['normal','first','all'].includes(mode))throw Error('Choose a valid foul type.');
+ if(mode!=='normal'&&quantity!==1)throw Error('Record bonus-ball fouls one at a time.');
+ const fee=quantity*rate,event={kind:'foul',actor,quantity,rate,amount:fee,payers:[],deltas:Object.fromEntries(ids.map(id=>[id,0])),poolDelta:fee};
+ if(mode!=='normal'){
+  event.bonusFoul=mode;event.bonusRate=Number(rates.bonus);
+  if(mode==='first')event.bonusRecipient=recipient;
+  const penalty=bonusFoulAllocation(event,rates,players);
+  if(!penalty)throw Error('Choose a valid previous player or bonus rate.');
+  event.deltas=penalty.deltas;event.amount=fee+penalty.total;
+ }
+ return event;
+}
+function foulDescription(e,rates=state.rates,players=state.players){
+ const v=valuedEvent(e,rates,players),penalty=bonusFoulAllocation(e,rates,players);
+ const to=id=>registeredPlayerName(players.find(p=>p.id===id));
+ const fee='Foul pool +'+cash(v.poolDelta);
+ if(!penalty)return fee;
+ const recipients=Object.entries(penalty.receivers).map(([id,value])=>to(id)+' '+cash(value)).join(', ');
+ return fee+' · '+(penalty.bao?'Bonus Bao to ': 'Bonus to ')+recipients;
+}
+function foulActionLabel(e){
+ return e.bonusFoul==='first'?'Bonus ball foul · first shot':e.bonusFoul==='all'?'Bonus ball foul · all opponents':`Foul ×${Number(e.quantity)||1}`;
+}
 function valuedEvent(e,rates=state.rates,players=state.players){
  const ids=players.map(p=>p.id),old=e.deltas||{};
  if(e.kind==='foul'){
   const qty=Number(e.quantity);
-  if(Number.isSafeInteger(qty)&&qty>=0)return {amount:qty*rates.foul,poolDelta:qty*rates.foul,recalculated:true,deltas:{}};
+  if(Number.isSafeInteger(qty)&&qty>=0){
+   const poolDelta=qty*rates.foul,penalty=bonusFoulAllocation(e,rates,players);
+   return {amount:poolDelta+(penalty?.total||0),poolDelta,recalculated:true,deltas:penalty?.deltas||{}};
+  }
   return {amount:Number(e.poolDelta??e.amount??0),poolDelta:Number(e.poolDelta??e.amount??0),recalculated:false,deltas:{}};
  }
  if(e.kind==='bonus'||e.kind==='game'){
@@ -1074,21 +1124,23 @@ function valuedEvent(e,rates=state.rates,players=state.players){
  return {amount:Number(e.total??e.amount??0),poolDelta:Number(e.poolDelta||0),recalculated:false,deltas:old};
 }
 function totals(){
- const balances=zero(),gameBalances=zero(),foulBalances=zero(),fouls=zero(),bonuses=zero(),games=zero();let pool=0;
+ const balances=zero(),gameBalances=zero(),foulBalances=zero(),fouls=zero(),bonuses=zero(),games=zero(),bonusBallFouls=zero(),bonusFoulReceived=zero();let pool=0;
  for(const e of state.events){
    const value=valuedEvent(e);
-   if(e.kind!=='foul')for(const [id,delta] of Object.entries(value.deltas)){
+   for(const [id,delta] of Object.entries(value.deltas)){
      if(Object.hasOwn(gameBalances,id)){balances[id]+=Number(delta)||0;gameBalances[id]+=Number(delta)||0;}
    }
    if(e.kind==='foul'&&Object.hasOwn(fouls,e.actor)){
      fouls[e.actor]+=Number(e.quantity)||0;
      foulBalances[e.actor]-=value.poolDelta;
+     const penalty=bonusFoulAllocation(e,state.rates,state.players);
+     if(penalty){bonusBallFouls[e.actor]++;for(const id of Object.keys(penalty.receivers))bonusFoulReceived[id]++;}
    }
    pool+=value.poolDelta;
    if(e.kind==='bonus'&&Object.hasOwn(bonuses,e.actor))bonuses[e.actor]++;
    if(e.kind==='game'&&Object.hasOwn(games,e.actor))games[e.actor]++;
  }
- return {balances,gameBalances,foulBalances,fouls,bonuses,games,pool};
+ return {balances,gameBalances,foulBalances,fouls,bonuses,games,bonusBallFouls,bonusFoulReceived,pool};
 }
 // Keep payout matching and any odd-cent split invariant when the playing
 // direction changes. All financial tie-breaks use stable player IDs, never
@@ -1102,10 +1154,11 @@ function netTransfers(balances){
  while(i<debt.length&&j<credit.length){const amount=Math.min(debt[i].amount,credit[j].amount);if(amount>0)lines.push({from:debt[i].id,to:credit[j].id,amount});debt[i].amount-=amount;credit[j].amount-=amount;if(!debt[i].amount)i++;if(!credit[j].amount)j++;}
  return lines;
 }
-async function record(event){if(state.endedAt){notify('Session ended · scoring locked');return false;}event.time=new Date().toISOString();event.id=generateId();event.writer=session.uid||'offline';return commit(draft=>{if(!draft.players.some(p=>p.id===event.actor)||Object.keys(event.deltas||{}).length!==draft.players.length||!Object.keys(event.deltas||{}).every(id=>draft.players.some(p=>p.id===id)))return false;if(['bonus','game','foul'].includes(event.kind)&&draft.rates[event.kind]!==event.rate)return false;const item={...event,calculationVersion:2,gameNo:1+draft.events.filter(e=>e.kind==='game').length};draft.events.push(item);});}
+async function record(event){if(state.endedAt){notify('Session ended · scoring locked');return false;}event.time=new Date().toISOString();event.id=generateId();event.writer=session.uid||'offline';return commit(draft=>{if(!draft.players.some(p=>p.id===event.actor)||Object.keys(event.deltas||{}).length!==draft.players.length||!Object.keys(event.deltas||{}).every(id=>draft.players.some(p=>p.id===id)))return false;if(['bonus','game','foul'].includes(event.kind)&&draft.rates[event.kind]!==event.rate)return false;if(event.bonusFoul&&(draft.rates.bonus!==event.bonusRate||!bonusFoulAllocation(event,draft.rates,draft.players)))return false;const item={...event,calculationVersion:2,gameNo:1+draft.events.filter(e=>e.kind==='game').length};draft.events.push(item);});}
 // A Bao "given" means exactly one other player paid the whole result.
 // Crucially, the automatic 1-to-1 payment in 2-player mode is NOT Bao.
 function soleBaoPayer(event){
+ if(bonusFoulAllocation(event,state.rates,state.players)?.bao)return event.actor;
  if(state.players.length<3||!['game','bonus'].includes(event.kind)||!Array.isArray(event.payers)||event.payers.length!==1)return null;
  const payer=event.payers[0];
  if(payer===event.actor||!state.players.some(p=>p.id===payer)||!state.players.some(p=>p.id===event.actor))return null;
@@ -1115,7 +1168,7 @@ function renderBaoStats(){
  const counts=Object.fromEntries(state.players.map(p=>[p.id,{game:0,bonus:0}]));
  for(const e of state.events){
   const payer=soleBaoPayer(e);
-  if(payer)counts[payer][e.kind]++;
+  if(payer)counts[payer][e.kind==='game'?'game':'bonus']++;
  }
  const sums={game:0,bonus:0};
  $('baoRows').innerHTML=state.players.map(p=>{
@@ -1133,7 +1186,7 @@ function roundStatsData(){
  for(const e of state.events){
   const rawNo=Number(e.gameNo);
   const roundNo=Number.isSafeInteger(rawNo)&&rawNo>=1?rawNo:inferredGame;
-  if(!rounds.has(roundNo))rounds.set(roundNo,{number:roundNo,events:[],winner:null,bonuses:0,fouls:0,byPlayer:Object.fromEntries(ids.map(id=>[id,{games:0,bonuses:0,fouls:0,gameBao:0,bonusBao:0,net:0,pool:0}]))});
+  if(!rounds.has(roundNo))rounds.set(roundNo,{number:roundNo,events:[],winner:null,bonuses:0,fouls:0,bonusBallFouls:0,byPlayer:Object.fromEntries(ids.map(id=>[id,{games:0,bonuses:0,fouls:0,bonusBallFouls:0,bonusFoulReceived:0,gameBao:0,bonusBao:0,net:0,pool:0}]))});
   const r=rounds.get(roundNo);r.events.push(e);
   const actor=r.byPlayer[e.actor],v=valuedEvent(e);
   if(e.kind==='game'){
@@ -1149,9 +1202,10 @@ function roundStatsData(){
    const qty=Number(e.quantity)||0;
    r.fouls+=qty;
    if(actor){actor.fouls+=qty;actor.pool+=v.poolDelta;}
-  }else{
-   for(const id of ids)r.byPlayer[id].net+=Number(v.deltas[id])||0;
+   const penalty=bonusFoulAllocation(e,state.rates,state.players);
+   if(penalty){r.bonusBallFouls++;if(actor)actor.bonusBallFouls++;for(const id of Object.keys(penalty.receivers))r.byPlayer[id].bonusFoulReceived++;}
   }
+  for(const id of ids)r.byPlayer[id].net+=Number(v.deltas[id])||0;
   const payer=soleBaoPayer(e);
   if(payer&&r.byPlayer[payer])r.byPlayer[payer][e.kind==='game'?'gameBao':'bonusBao']++;
  }
@@ -1172,22 +1226,22 @@ function renderRoundStats(){
    const x=r.byPlayer[p.id];
    const netClass=x.net>0?'plus':x.net<0?'minus':'zero';
    const bao=(x.gameBao||x.bonusBao)?`<span class="roundBao">Bao paid: ★ ${x.gameBao} · ⚡ ${x.bonusBao}</span>`:'';
-   return `<div class="roundPlayer"><div class="roundPlayerMain"><strong>${escapeHtml(name(p.id))}</strong><span class="roundNet ${netClass}" title="Game, bonus and adjustment balance">${signed(x.net)}</span></div><div class="roundPlayerNums"><span class="roundChip game">★ Game <b>${x.games}</b></span><span class="roundChip bonus">✦ Bonus <b>${x.bonuses}</b></span><span class="roundChip foul">! Foul <b>${x.fouls}</b></span></div><div class="roundPlayerFoot"><span>Table foul pool: <em>${cash(x.pool)}</em></span>${bao}</div></div>`;
+   return `<div class="roundPlayer"><div class="roundPlayerMain"><strong>${escapeHtml(name(p.id))}</strong><span class="roundNet ${netClass}" title="Game, bonus and adjustment balance">${signed(x.net)}</span></div><div class="roundPlayerNums"><span class="roundChip game">★ Game <b>${x.games}</b></span><span class="roundChip bonus">✦ Bonus <b>${x.bonuses}</b></span><span class="roundChip foul">! Foul <b>${x.fouls}</b></span>${x.bonusBallFouls?`<span class="roundChip foul">Bonus ball foul <b>${x.bonusBallFouls}</b></span>`:''}</div><div class="roundPlayerFoot"><span>Table foul pool: <em>${cash(x.pool)}</em></span>${bao}</div></div>`;
   }).join('');
   const logs=r.events.slice().reverse().map(e=>{
-   const type=e.kind==='game'?'Game win':e.kind==='bonus'?'Bonus':e.kind==='foul'?`Foul ×${Number(e.quantity)||0}`:'Adjustment';
+   const type=e.kind==='game'?'Game win':e.kind==='bonus'?'Bonus':e.kind==='foul'?foulActionLabel(e):'Adjustment';
    const amount=valuedEvent(e).amount;
    const payer=soleBaoPayer(e);
    let detail='';
-   if(e.kind==='foul')detail='Added to table foul pool';
+   if(e.kind==='foul')detail=escapeHtml(foulDescription(e));
    else if(e.kind==='manual')detail=`From ${escapeHtml(name(e.payers?.[0]))}${e.reason?' · '+escapeHtml(e.reason):''}`;
    else if(payer)detail=`Bao paid by ${escapeHtml(name(payer))}`;
    else if(state.players.length===2)detail=`Paid by ${escapeHtml(name(e.payers?.[0]))}`;
    else detail=`All opponents paid`;
    const time=e.time&&Number.isFinite(Date.parse(e.time))?new Date(e.time).toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'}):'';
-   return `<div class="roundLogItem"><div><strong>${escapeHtml(name(e.actor))} · ${type}</strong><small>${time?time+' · ':''}${detail}${e.correctedAt?' · <span class="correctedTag">Edited</span>':''}</small></div><span class="roundLogAmount ${e.kind==='foul'?'foul':e.kind==='manual'?'manual':''}">${e.kind==='foul'?'Pool +':e.kind==='manual'?'Move ':'+'}${cash(amount)}</span>${!state.settledAt?'<button type="button" class="roundEditBtn" data-edit-event="'+state.events.indexOf(e)+'" aria-label="Edit recorded result">Edit</button>':''}</div>`;
+   return `<div class="roundLogItem"><div><strong>${escapeHtml(name(e.actor))} · ${type}</strong><small>${time?time+' · ':''}${detail}${e.correctedAt?' · <span class="correctedTag">Edited</span>':''}</small></div><span class="roundLogAmount ${e.kind==='foul'?'foul':e.kind==='manual'?'manual':''}">${e.kind==='foul'?(e.bonusFoul?'Total −':'Pool +'):e.kind==='manual'?'Move ':'+'}${cash(amount)}</span>${!state.settledAt?'<button type="button" class="roundEditBtn" data-edit-event="'+state.events.indexOf(e)+'" aria-label="Edit recorded result">Edit</button>':''}</div>`;
   }).join('');
-  return `<details class="roundDetails" data-round="${r.number}" ${isOpen?'open':''}><summary class="roundSummary"><span class="roundSummaryLeft"><span class="roundIndex">GAME ${r.number}</span><strong class="roundWinner ${r.winner?'':'pending'}">${winner}</strong><span class="roundMeta">${r.bonuses} bonus${r.bonuses===1?'':'es'} · ${r.fouls} foul${r.fouls===1?'':'s'} · ${r.events.length} action${r.events.length===1?'':'s'}</span></span><span class="roundSummaryRight"><span class="roundEventCount">${r.winner?'Finished':'Live round'}</span><span class="roundChevron" aria-hidden="true">⌄</span></span></summary><div class="roundBody"><div class="roundPlayerList">${playerRows}</div><div class="roundLogHeading">This round's actions · newest first</div><div class="roundLog">${logs}</div></div></details>`;
+  return `<details class="roundDetails" data-round="${r.number}" ${isOpen?'open':''}><summary class="roundSummary"><span class="roundSummaryLeft"><span class="roundIndex">GAME ${r.number}</span><strong class="roundWinner ${r.winner?'':'pending'}">${winner}</strong><span class="roundMeta">${r.bonuses} bonus${r.bonuses===1?'':'es'} · ${r.fouls} foul${r.fouls===1?'':'s'}${r.bonusBallFouls?' · '+r.bonusBallFouls+' bonus ball foul':''} · ${r.events.length} action${r.events.length===1?'':'s'}</span></span><span class="roundSummaryRight"><span class="roundEventCount">${r.winner?'Finished':'Live round'}</span><span class="roundChevron" aria-hidden="true">⌄</span></span></summary><div class="roundBody"><div class="roundPlayerList">${playerRows}</div><div class="roundLogHeading">This round's actions · newest first</div><div class="roundLog">${logs}</div></div></details>`;
  }).join('');
  holder.dataset.rendered='true';
 }
@@ -1199,6 +1253,8 @@ function renderStats(t=totals()){
   return `<tr><td><span class="statsName" title="${escapeHtml(name(p.id))}">${escapeHtml(name(p.id))}</span></td><td>${game}</td><td>${bonus}</td><td>${foul}</td></tr>`;
  }).join('');
  $('statsTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${sums.games}</td><td>${sums.bonuses}</td><td>${sums.fouls}</td>`;
+ $('bonusFoulRows').innerHTML=state.players.map(p=>`<tr><td><span class="statsName">${escapeHtml(name(p.id))}</span></td><td>${t.bonusBallFouls[p.id]}</td><td>${t.bonusFoulReceived[p.id]}</td></tr>`).join('');
+ $('bonusFoulTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${Object.values(t.bonusBallFouls).reduce((a,b)=>a+b,0)}</td><td>${Object.values(t.bonusFoulReceived).reduce((a,b)=>a+b,0)}</td>`;
  renderBaoStats();
  renderRoundStats();
 }
@@ -1261,7 +1317,7 @@ function render(){
  if(!state.players.some(p=>p.id===state.selected))state.selected=state.players[0].id;
  $('scoreBonusRate').textContent=fmt(state.rates.bonus);$('scoreGameRate').textContent=fmt(state.rates.game);$('scoreFoulRate').textContent=fmt(state.rates.foul);
  const actionHint=state.players.length===2?'1-to-1 payout':'All / Bao';$('bonusActionHint').textContent=actionHint;$('gameActionHint').textContent=actionHint;
- if($('orderDialog').open)renderOrderDraft();if($('correctionDialog').open)renderCorrectionPreview();
+ if($('foulDialog').open)updateFoulPreview();if($('orderDialog').open)renderOrderDraft();if($('correctionDialog').open)renderCorrectionPreview();
  const t=totals();if($('statsDialog').open)renderStats(t);if($('settlementDialog').open){if(!tableDraftDirty)syncTableFields();renderSettlement();}const ended=!!state.endedAt,settled=!!state.settledAt, completedGames=state.events.filter(e=>e.kind==='game').length;
  $('gameNo').textContent=String(ended?(state.endedGames??completedGames):gameNo()).padStart(2,'0');
  $('gameNoLabel').textContent=ended?'GAMES':'GAME';
@@ -1292,8 +1348,8 @@ function render(){
  const events=state.events.slice().reverse().slice(0,30);
  $('activityCount').textContent=state.events.length+' RESULT'+(state.events.length===1?'':'S');
  $('history').innerHTML=events.length?events.map(e=>{
-   let kind=e.kind==='bonus'?'Bonus':e.kind==='game'?'Game win':e.kind==='foul'?'Foul ×'+e.quantity:'Adjustment';
-   let desc=e.kind==='foul'?'Added to pool':e.kind==='manual'?`From ${escapeHtml(name(e.payers?.[0]))}`:state.players.length===2?`Paid by ${escapeHtml(name(e.payers?.[0]))}`:e.payers?.length===state.players.length-1?'All players':`Bao · ${escapeHtml(name(e.payers?.[0]))}`;
+   let kind=e.kind==='bonus'?'Bonus':e.kind==='game'?'Game win':e.kind==='foul'?foulActionLabel(e):'Adjustment';
+   let desc=e.kind==='foul'?escapeHtml(foulDescription(e)):e.kind==='manual'?`From ${escapeHtml(name(e.payers?.[0]))}`:state.players.length===2?`Paid by ${escapeHtml(name(e.payers?.[0]))}`:e.payers?.length===state.players.length-1?'All players':`Bao · ${escapeHtml(name(e.payers?.[0]))}`;
    let amount=valuedEvent(e).amount;
    return `<div class="entry"><div><b>${escapeHtml(name(e.actor))} · ${kind}</b><small>Game ${e.gameNo} · ${new Date(e.time).toLocaleTimeString('en-SG',{hour:'2-digit',minute:'2-digit'})} · ${desc}</small></div><span class="value">${e.kind==='foul'?'−':'+'}${fmt(amount)}</span></div>`;
  }).join(''):'<div class="empty">No results recorded yet.</div>';
@@ -1302,7 +1358,7 @@ function render(){
  const latest=events[0];
  if(latest){
    const label=name(latest.actor);
-   const kind=latest.kind==='game'?'Game won':latest.kind==='bonus'?'Bonus scored':latest.kind==='foul'?`Foul ×${Number(latest.quantity)||1}`:'Adjustment';
+   const kind=latest.kind==='game'?'Game won':latest.kind==='bonus'?'Bonus scored':latest.kind==='foul'?foulActionLabel(latest):'Adjustment';
    $('activityTickerKind').textContent='LATEST · GAME '+(latest.gameNo||'?');
    $('activityLine').textContent=label+' · '+kind;
    $('activityTickerIcon').textContent=latest.kind==='game'?'★':latest.kind==='bonus'?'✦':latest.kind==='foul'?'!':'↔';
@@ -1404,15 +1460,60 @@ async function oneTapResult(kind){
 $('allMode').onclick=()=>setMode('all');$('baoMode').onclick=()=>setMode('bao');
 $('bonusBtn').onclick=()=>oneTapResult('bonus');$('gameBtn').onclick=()=>oneTapResult('game');
 $('transferForm').onsubmit=async e=>{e.preventDefault();const amounts=payerAllocation(),ids=Object.keys(amounts),total=fixedTotal();if(!ids.length){notify('Choose one Bao player');return}const d=zero(),actor=state.selected;d[actor]+=total;ids.forEach(id=>d[id]-=amounts[id]);if(await record({kind:actionKind,actor,total,rate:state.rates[actionKind],payers:ids,payerAmounts:amounts,deltas:d,poolDelta:0,gameNo:gameNo()})){$('transferDialog').close();notify(actionKind==='bonus'?'Bonus recorded':'Game win recorded');}};
-$('foulBtn').onclick=()=>{$('foulExplain').textContent=name(state.selected)+' selected';$('foulQty').value='1';updateFoulPreview();$('foulDialog').showModal()};
-function updateFoulPreview(){const qty=Math.max(1,Number($('foulQty').value)||1);$('foulPreview').textContent=`${qty} foul${qty===1?'':'s'} · Pool +${fmt(qty*state.rates.foul)}`;}
-$('foulQty').oninput=updateFoulPreview;
-$('foulForm').onsubmit=async e=>{e.preventDefault();const quantity=Number($('foulQty').value);if(!validInt(quantity,1,50)){notify('Choose 1–50 fouls');return}const amount=quantity*state.rates.foul,d=zero(),actor=state.selected;if(await record({kind:'foul',actor,quantity,rate:state.rates.foul,amount,payers:[],deltas:d,poolDelta:amount,gameNo:gameNo()})){$('foulDialog').close();notify('Foul recorded')}};
+let foulMode='normal',foulActor=null,foulRoom=null;
+function previousPlayerId(actor,players=state.players){
+ const index=players.findIndex(p=>p.id===actor);return index<0?'':players[(index+players.length-1)%players.length]?.id||'';
+}
+function setFoulMode(mode){
+ foulMode=mode==='first'&&state.players.length===2?'all':mode;
+ for(const [id,value] of [['foulNormal','normal'],['foulFirst','first'],['foulLater','all']]){
+  $(id).classList.toggle('active',foulMode===value);$(id).setAttribute('aria-pressed',String(foulMode===value));
+ }
+ $('foulQtyWrap').hidden=foulMode!=='normal';$('foulQty').disabled=foulMode!=='normal';
+ $('foulRecipientWrap').hidden=foulMode!=='first';$('foulRecipient').disabled=foulMode!=='first';
+ updateFoulPreview();
+}
+$('foulBtn').onclick=()=>{
+ foulActor=state.selected;foulRoom=session.code;
+ $('foulExplain').textContent=name(foulActor)+' selected';$('foulQty').value='1';
+ $('foulFirst').hidden=state.players.length===2;
+ $('foulLaterTitle').textContent=state.players.length===2?'Bonus ball foul':'Bonus ball · later shot';
+ $('foulLaterNote').textContent=state.players.length===2?'Pay opponent':'Pay every other player';
+ $('foulRecipient').innerHTML=state.players.filter(p=>p.id!==foulActor).map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(name(p.id))}</option>`).join('');
+ $('foulRecipient').value=previousPlayerId(foulActor);
+ setFoulMode('normal');$('foulDialog').showModal();
+};
+function foulDraft(){
+ if(session.code!==foulRoom||state.endedAt||!state.players.some(p=>p.id===foulActor))throw Error('Session changed. Close and reopen.');
+ const quantity=foulMode==='normal'?Number($('foulQty').value):1;
+ return makeFoulEvent(foulActor,quantity,foulMode,$('foulRecipient').value,state.rates,state.players);
+}
+function updateFoulPreview(){
+ try{
+  const event=foulDraft(),v=valuedEvent(event),penalty=bonusFoulAllocation(event,state.rates,state.players);
+  $('foulPreview').innerHTML=`<div class="previewline"><span>Foul pool (${event.quantity} foul${event.quantity===1?'':'s'})</span><b>+${cash(v.poolDelta)}</b></div>${
+   penalty?Object.entries(penalty.receivers).map(([id,value])=>`<div class="previewline"><span>${penalty.bao?'Bonus Bao':'Bonus'} to ${escapeHtml(name(id))}</span><b>${cash(value)}</b></div>`).join(''):''
+  }${penalty?`<div class="previewline foulPenaltyTotal"><strong>Total penalty</strong><b>−${cash(v.amount)}</b></div>`:''}`;
+  $('foulSubmit').disabled=false;
+ }catch(e){$('foulPreview').textContent=e.message;$('foulSubmit').disabled=true;}
+ $('foulSubmit').textContent=foulMode==='normal'?'Record foul':'Record bonus ball foul';
+}
+$('foulNormal').onclick=()=>setFoulMode('normal');
+$('foulFirst').onclick=()=>setFoulMode('first');
+$('foulLater').onclick=()=>setFoulMode('all');
+$('foulQty').oninput=updateFoulPreview;$('foulRecipient').onchange=updateFoulPreview;
+$('foulForm').onsubmit=async e=>{
+ e.preventDefault();if(activeWrite)return;
+ let event;try{event=foulDraft();}catch(err){notify(err.message);return;}
+ $('foulSubmit').disabled=true;
+ try{if(await record(event)){$('foulDialog').close();notify(event.bonusFoul?'Bonus ball foul recorded':'Foul recorded');}}
+ finally{if($('foulDialog').open)updateFoulPreview();}
+};
 function describeUndoEvent(e){
  const who=name(e.actor),amount=valuedEvent(e).amount;
  if(e.kind==='foul'){
   const quantity=Number(e.quantity)||1;
-  return `${who} · ${quantity} foul${quantity===1?'':'s'} (${cash(amount)} to the foul pool).`;
+  return e.bonusFoul?`${who} · ${foulActionLabel(e)} (${foulDescription(e)}; total ${cash(amount)}).`:`${who} · ${quantity} foul${quantity===1?'':'s'} (${cash(amount)} to the foul pool).`;
  }
  if(e.kind==='manual'){
   const from=e.payers?.[0];
@@ -1452,11 +1553,11 @@ function correctionPayload(old,draft,input){
  if(!ids.includes(actor))throw Error('Choose a valid player.');
  const others=ids.filter(id=>id!==actor),deltas=Object.fromEntries(ids.map(id=>[id,0]));
  const next={...old,actor,calculationVersion:2,payers:[],deltas,poolDelta:0};
- for(const k of ['total','amount','quantity','rate','payerAmounts','reason'])delete next[k];
+ for(const k of ['total','amount','quantity','rate','payerAmounts','reason','bonusFoul','bonusRecipient','bonusRate'])delete next[k];
  if(old.kind==='foul'){
-  const quantity=Number(input.quantity);if(!validInt(quantity,1,50))throw Error('Enter 1–50 fouls.');
-  const rate=Number(draft.rates.foul);if(!validInt(rate))throw Error('Invalid session foul rate.');
-  Object.assign(next,{quantity,rate,amount:quantity*rate,poolDelta:quantity*rate});
+  const type=input.foulMode||old.bonusFoul||'normal',recipient=input.recipient||old.bonusRecipient;
+  const quantity=type==='normal'?Number(input.quantity):1;
+  Object.assign(next,makeFoulEvent(actor,quantity,type,recipient,draft.rates,draft.players));
  }else if(old.kind==='manual'){
   const payer=input.payer,amount=Number(input.amount);
   if(!others.includes(payer))throw Error('Choose different payer and recipient.');
@@ -1475,14 +1576,14 @@ function correctionPayload(old,draft,input){
 function correctionSummary(e,rates=state.rates,players=state.players){
  const person=id=>registeredPlayerName(players.find(p=>p.id===id));
  const v=valuedEvent(e,rates,players);
- if(e.kind==='foul')return `${person(e.actor)} · Foul ×${Number(e.quantity)||0} · Pool +${cash(v.poolDelta)}`;
+ if(e.kind==='foul')return `${person(e.actor)} · ${foulActionLabel(e)} · ${foulDescription(e,rates,players)}`;
  if(e.kind==='manual')return `${person(e.payers?.[0])} → ${person(e.actor)} · Adjustment ${cash(v.amount)}${e.reason?' · '+e.reason:''}`;
  const payer=e.payers?.length===1?person(e.payers[0]):'All opponents';
  return `${person(e.actor)} · ${e.kind==='game'?'Game win':'Bonus'} · ${players.length>2&&e.payers?.length===1?'Bao: ':''}${payer} · ${cash(v.amount)}`;
 }
 function correctionSignature(e,draft){
  const v=valuedEvent(e,draft.rates,draft.players);
- return JSON.stringify([e.kind,e.actor,(Array.isArray(e.payers)?e.payers:[]).slice().sort(),e.kind==='foul'?Number(e.quantity)||0:0,Number(v.amount)||0,String(e.reason||''),draft.players.map(p=>[p.id,Number(v.deltas?.[p.id])||0]).sort((a,b)=>a[0].localeCompare(b[0]))]);
+ return JSON.stringify([e.kind,e.actor,(Array.isArray(e.payers)?e.payers:[]).slice().sort(),e.kind==='foul'?Number(e.quantity)||0:0,Number(v.amount)||0,String(e.reason||''),e.bonusFoul||'',e.bonusRecipient||'',draft.players.map(p=>[p.id,Number(v.deltas?.[p.id])||0]).sort((a,b)=>a[0].localeCompare(b[0]))]);
 }
 function stableEventSnapshot(value){
  const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
@@ -1495,13 +1596,18 @@ function applyCorrectionDraft(draft,expected,input,at=Date.now(),uid=''){
  const next=correctionPayload(old,draft,input);
  if(correctionSignature(old,draft)===correctionSignature(next,draft))return false;
  const list=Array.isArray(old.correctionHistory)?old.correctionHistory.slice():Object.values(old.correctionHistory||{});
- const before={};for(const k of ['kind','actor','quantity','rate','total','amount','payers','payerAmounts','deltas','poolDelta','reason','correctedAt','correctedBy'])if(old[k]!==undefined)before[k]=old[k];
+ const before={};for(const k of ['kind','actor','quantity','rate','total','amount','payers','payerAmounts','deltas','poolDelta','reason','bonusFoul','bonusRecipient','bonusRate','correctedAt','correctedBy'])if(old[k]!==undefined)before[k]=old[k];
  list.push({at,by:uid,before});
  next.correctedAt=at;next.correctedBy=uid;next.correctionHistory=list;
  draft.events[expected.index]=next;
  return true;
 }
-function correctionInputs(){return {actor:$('correctionActor').value,payer:$('correctionPayer').value,mode:$('correctionMode').value,quantity:$('correctionQty').value,amount:$('correctionAmount').value,reason:$('correctionReason').value};}
+function correctionInputs(){return {actor:$('correctionActor').value,payer:$('correctionPayer').value,mode:$('correctionMode').value,quantity:$('correctionQty').value,foulMode:$('correctionFoulMode').value,recipient:$('correctionFoulRecipient').value,amount:$('correctionAmount').value,reason:$('correctionReason').value};}
+function populateCorrectionFoulRecipients(preferred){
+ const actor=$('correctionActor').value,others=state.players.filter(p=>p.id!==actor);
+ $('correctionFoulRecipient').innerHTML=others.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(name(p.id))}</option>`).join('');
+ $('correctionFoulRecipient').value=others.some(p=>p.id===preferred)?preferred:previousPlayerId(actor);
+}
 function populateCorrectionPayers(preferred){
  const actor=$('correctionActor').value,ids=state.players.filter(p=>p.id!==actor);
  $('correctionPayer').innerHTML=ids.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(name(p.id))}</option>`).join('');
@@ -1512,9 +1618,12 @@ function renderCorrectionPreview(){
  const d=correctionDraft,old=d.event;
  $('correctionModeWrap').hidden=!(old.kind==='game'||old.kind==='bonus')||state.players.length===2;
  $('correctionPayerWrap').hidden=old.kind==='foul'||((old.kind==='game'||old.kind==='bonus')&&(state.players.length===2||$('correctionMode').value!=='bao'));
- $('correctionQtyWrap').hidden=old.kind!=='foul';
+ const foul=old.kind==='foul',normalFoul=$('correctionFoulMode').value==='normal';
+ $('correctionFoulModeWrap').hidden=!foul;
+ $('correctionFoulRecipientWrap').hidden=!foul||$('correctionFoulMode').value!=='first';
+ $('correctionQtyWrap').hidden=!foul||!normalFoul;
  $('correctionManualWrap').hidden=old.kind!=='manual';
- $('correctionQty').disabled=old.kind!=='foul';$('correctionAmount').disabled=old.kind!=='manual';$('correctionReason').disabled=old.kind!=='manual';
+ $('correctionQty').disabled=!foul||!normalFoul;$('correctionAmount').disabled=old.kind!=='manual';$('correctionReason').disabled=old.kind!=='manual';
  const error=$('correctionError'),btn=$('correctionSubmit');error.hidden=true;btn.disabled=false;
  if(session.code!==d.code||state.revision!==d.revision||state.settledAt){
   error.textContent='This session changed or was settled. Close and reopen the result before editing.';error.hidden=false;btn.disabled=true;return;
@@ -1538,6 +1647,7 @@ function openCorrection(index){
  $('correctionActor').value=state.players.some(p=>p.id===old.actor)?old.actor:state.players[0].id;
  $('correctionMode').value=state.players.length>2&&Array.isArray(old.payers)&&old.payers.length===1?'bao':'all';
  populateCorrectionPayers(old.payers?.[0]);
+ $('correctionFoulMode').value=old.bonusFoul||'normal';populateCorrectionFoulRecipients(old.bonusRecipient);
  $('correctionQty').value=String(Number(old.quantity)||1);
  $('correctionAmount').value=String(Number(valuedEvent(old).amount)||1);
  $('correctionReason').value=String(old.reason||'');
@@ -1550,8 +1660,8 @@ function openCorrection(index){
  $('correctionDialog').showModal();renderCorrectionPreview();
 }
 $('roundStats').onclick=e=>{const btn=e.target.closest('[data-edit-event]');if(btn)openCorrection(Number(btn.dataset.editEvent));};
-$('correctionActor').onchange=()=>{populateCorrectionPayers($('correctionPayer').value);renderCorrectionPreview();};
-for(const id of ['correctionMode','correctionPayer','correctionQty','correctionAmount','correctionReason']){$(id).oninput=renderCorrectionPreview;$(id).onchange=renderCorrectionPreview;}
+$('correctionActor').onchange=()=>{populateCorrectionPayers($('correctionPayer').value);populateCorrectionFoulRecipients($('correctionFoulRecipient').value);renderCorrectionPreview();};
+for(const id of ['correctionMode','correctionPayer','correctionQty','correctionAmount','correctionReason','correctionFoulMode','correctionFoulRecipient']){$(id).oninput=renderCorrectionPreview;$(id).onchange=renderCorrectionPreview;}
 $('correctionForm').onsubmit=e=>{
  e.preventDefault();if(!correctionDraft||$('correctionSubmit').disabled)return;
  const expected={...correctionDraft},input=correctionInputs();
@@ -1571,7 +1681,7 @@ $('settingsForm').onsubmit=async e=>{e.preventDefault();const count=Number($('pl
  if(count!==state.players.length&&state.events.length)confirmAction('Change players?',`Changing the count clears all previous results, fouls and pool totals.`,apply);
  else if(state.events.length&&Object.keys(rates).some(k=>rates[k]!==state.rates[k])){
   const changed=Object.keys(rates).filter(k=>rates[k]!==state.rates[k]).map(k=>`${k}: $${state.rates[k]} → $${rates[k]}`).join(' · ');
-  const affected=state.events.filter(e=>['bonus','game','foul'].includes(e.kind)&&rates[e.kind]!==state.rates[e.kind]);
+  const affected=state.events.filter(e=>['bonus','game','foul'].includes(e.kind)&&(rates[e.kind]!==state.rates[e.kind]||(e.bonusFoul&&rates.bonus!==state.rates.bonus)));
   const legacy=affected.filter(e=>!valuedEvent(e).recalculated).length;
   confirmAction('Recalculate entire session?',`${changed}. Revalue ${affected.length-legacy} past scoring events, including earlier games. ${legacy?legacy+' legacy event(s) lack details and will retain their original value. ':''}Manual adjustments remain fixed.`,apply);
  }else apply();};
@@ -1895,8 +2005,8 @@ function eventLogCSV(){
  ['Event','Game #','Time','Player','Paid by / other players','Value (SGD)','Foul count','Foul pool change (SGD)','Note','Last corrected at','Corrections']];
  for(const e of state.events){
   const v=valuedEvent(e);
-  rows.push([e.kind,e.gameNo,e.time,name(e.actor),
-    e.kind==='bonus'||e.kind==='game'?Object.entries(v.deltas).filter(([id,amount])=>amount<0).map(([id,amount])=>`${name(id)}: ${moneyCents(Math.round(-amount*100))}`).join('; '):(e.payers||[]).map(name).join('; '),
+  rows.push([e.bonusFoul?foulActionLabel(e):e.kind,e.gameNo,e.time,name(e.actor),
+    e.bonusFoul?Object.entries(v.deltas).filter(([id,amount])=>amount>0).map(([id,amount])=>`To ${name(id)}: ${moneyCents(Math.round(amount*100))}`).join('; '):e.kind==='bonus'||e.kind==='game'?Object.entries(v.deltas).filter(([id,amount])=>amount<0).map(([id,amount])=>`${name(id)}: ${moneyCents(Math.round(-amount*100))}`).join('; '):(e.payers||[]).map(name).join('; '),
     v.amount??'',e.quantity||'',v.poolDelta??'',e.reason||'',e.correctedAt?new Date(e.correctedAt).toISOString():'',Object.keys(e.correctionHistory||{}).length]);
  }
  return '\ufeff'+rows.map(row=>row.map(csv).join(',')).join('\r\n');
