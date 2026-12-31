@@ -1253,10 +1253,17 @@ function sessionChartData(players,events,rates){
  for(const e of events){
   if(!e||!['game','bonus','foul','manual'].includes(e.kind))continue;
   const raw=Number(e.gameNo),no=Number.isSafeInteger(raw)&&raw>=1?raw:inferred;
-  if(!rounds.has(no))rounds.set(no,{number:no,winner:null,net:zero(),foul:zero(),wins:zero()});
+  if(!rounds.has(no))rounds.set(no,{number:no,winner:null,net:zero(),foul:zero(),wins:zero(),bonuses:zero(),foulCount:zero(),bonusBallFouls:zero(),gameBao:zero(),bonusBao:zero()});
   const r=rounds.get(no),v=valuedEvent(e,rates,players);
   for(const id of ids)r.net[id]+=Number(v.deltas?.[id])||0;
-  if(e.kind==='foul'&&ids.includes(e.actor))r.foul[e.actor]+=Number(v.poolDelta)||0;
+  if(e.kind==='bonus'&&ids.includes(e.actor))r.bonuses[e.actor]++;
+  if(e.kind==='foul'&&ids.includes(e.actor)){
+   r.foul[e.actor]+=Number(v.poolDelta)||0;
+   r.foulCount[e.actor]+=Math.max(0,Number(e.quantity)||0);
+   const penalty=bonusFoulAllocation(e,rates,players);
+   if(penalty){r.bonusBallFouls[e.actor]++;if(penalty.bao)r.bonusBao[e.actor]++;}
+  }
+  if(ids.length>2&&['game','bonus'].includes(e.kind)&&ids.includes(e.actor)&&Array.isArray(e.payers)&&e.payers.length===1&&e.payers[0]!==e.actor&&ids.includes(e.payers[0]))r[e.kind==='game'?'gameBao':'bonusBao'][e.payers[0]]++;
   if(e.kind==='game'){if(ids.includes(e.actor)){r.winner=e.actor;r.wins[e.actor]++;}inferred=Math.max(inferred,no+1);}
  }
  const running=zero(),fees=zero(),wins=zero();
@@ -1322,7 +1329,7 @@ function sessionChartMarkup(data,players,mode,afterFouls,selected,width,ended){
  const axisLabels=points.map((r,i)=>{if(i!==n-1&&i%stride!==0)return '';if(i!==n-1&&n-1-i<stride)return '';
   return '<text class="scTick" x="'+num(x(i))+'" y="'+(bottom+17)+'" text-anchor="middle">'+(r?r.number+(!r.winner?'*':''):'0')+'</text>';
  }).join('');
- const lines=mode==='game'?'':players.map((p,j)=>points.slice(1).map((r,k)=>{
+ const lines=players.map((p,j)=>points.slice(1).map((r,k)=>{
   const a=points[k];return '<line class="scLine scSeries'+j+(r&&!r.winner?' scUnfinished':'')+'" x1="'+num(px(a,k,j))+'" y1="'+num(y(roundVal(a,p)))+'" x2="'+num(px(r,k+1,j))+'" y2="'+num(y(roundVal(r,p)))+'" stroke-dasharray="'+sessionChartDash[j]+'"/>';
  }).join('')).join('');
  const marks=points.map((r,i)=>r?players.map((p,j)=>sessionChartMarker(num(px(r,i,j)),num(y(roundVal(r,p))),j,r.number===selected?4.8:3.8,r.number===selected)).join(''):'').join('');
@@ -1387,6 +1394,117 @@ function paintSessionChart(host){
  note.textContent=(v.mode==='wins'?'Cumulative games won.':(v.mode==='game'?'Net for each individual game.':'Running total from the start of the session.')+' Includes game, bonus and adjustments'+(v.afterFouls?', less recorded foul fees.':'. Foul fees excluded.')+' Table bill excluded.')+(pending?' * Unfinished round shown separately.':'')+' Tap a game on the chart to inspect all players.';
 }
 
+// SESSION ASSESSMENT — descriptive, rule-based review of completed rounds.
+// No invented shot statistics, predictions, AI calls or stored scores.
+function sessionAssessmentTotals(rows,id){
+ const t={games:rows.length,wins:0,bonuses:0,bonusGames:0,fouls:0,cleanGames:0,bonusBallFouls:0,gameBao:0,bonusBao:0,net:0,positiveGames:0,bestWinStreak:0,bestCleanStreak:0};
+ let winStreak=0,cleanStreak=0;
+ for(const r of rows){
+  const won=r.winner===id,bonus=r.bonuses[id]||0,foul=r.foulCount[id]||0,net=sessionChartValue(r,id,'game',true);
+  t.wins+=Number(won);t.bonuses+=bonus;t.bonusGames+=Number(bonus>0);t.fouls+=foul;t.cleanGames+=Number(foul===0);
+  t.bonusBallFouls+=r.bonusBallFouls[id]||0;t.gameBao+=r.gameBao[id]||0;t.bonusBao+=r.bonusBao[id]||0;
+  t.net+=net;t.positiveGames+=Number(net>0);
+  winStreak=won?winStreak+1:0;cleanStreak=foul===0?cleanStreak+1:0;
+  t.bestWinStreak=Math.max(t.bestWinStreak,winStreak);t.bestCleanStreak=Math.max(t.bestCleanStreak,cleanStreak);
+ }
+ return {...t,winRate:t.games?t.wins/t.games:0,bonusRate:t.games?t.bonuses/t.games:0,foulRate:t.games?t.fouls/t.games:0,cleanRate:t.games?t.cleanGames/t.games:0};
+}
+function sessionAssessmentData(players,rounds){
+ const complete=rounds.filter(r=>r.winner&&players.some(p=>p.id===r.winner)),n=complete.length,half=Math.floor(n/2);
+ const rows=players.map(p=>({id:p.id,...sessionAssessmentTotals(complete,p.id),early:half>=3?sessionAssessmentTotals(complete.slice(0,half),p.id):null,late:half>=3?sessionAssessmentTotals(complete.slice(-half),p.id):null}));
+ const avg=key=>rows.length?rows.reduce((sum,p)=>sum+p[key],0)/rows.length:0;
+ return {games:n,partial:rounds.some(r=>!r.winner),half,players:rows,benchmark:{winRate:players.length?1/players.length:0,bonusRate:avg('bonusRate'),foulRate:avg('foulRate'),cleanRate:avg('cleanRate')}};
+}
+const saPct=n=>(n*100).toFixed(0)+'%';
+const saRate=n=>Number(n).toFixed(2);
+function sessionAssessmentStatus(value,benchmark,higher){
+ const diff=value-benchmark;
+ if(Math.abs(diff)<1e-9)return {label:'At benchmark',cls:'saEven'};
+ return (higher?diff>0:diff<0)?{label:'Better than benchmark',cls:'saGood'}:{label:'Needs attention',cls:'saWatch'};
+}
+function sessionAssessmentInsights(p,b){
+ const strengths=[];
+ if(p.winRate>b.winRate+1e-9)strengths.push({title:'Game results',text:p.wins+' wins in '+p.games+' games, above the equal-share win rate. Longest win streak: '+p.bestWinStreak+'.'});
+ if(p.bonuses>0&&p.bonusRate>=b.bonusRate-1e-9)strengths.push({title:'Bonus scoring',text:'Scored bonuses in '+p.bonusGames+' of '+p.games+' games, with '+p.bonuses+' bonuses recorded.'});
+ if(p.fouls===0)strengths.push({title:'Clean session',text:'No recorded fouls across all '+p.games+' completed games.'});
+ else if(p.foulRate<b.foulRate-1e-9)strengths.push({title:'Foul control',text:'Fewer fouls per game than the table average, with '+p.cleanGames+' foul-free games and a best clean streak of '+p.bestCleanStreak+'.'});
+ if(!strengths.length&&p.cleanGames>0)strengths.push({title:'Foul-free rounds',text:p.cleanGames+' of '+p.games+' games were foul-free. Build on those clean rounds.'});
+ if(!strengths.length&&p.wins>0)strengths.push({title:'Recorded wins',text:'Won '+p.wins+' of '+p.games+' games. Use those results as a starting point.'});
+ if(!strengths.length)strengths.push({title:'Build a baseline',text:'No clear above-benchmark result in these recorded metrics yet. Track the same metrics in the next session.'});
+ let focus;
+ if(p.bonusBallFouls>0){
+  focus={title:'Bonus ball discipline',text:p.bonusBallFouls+' of '+p.fouls+' recorded fouls involved the bonus ball. Practise controlled legal contact and cue-ball positioning; aim for fewer bonus ball fouls per game next session.'};
+ }else if(p.foulRate>b.foulRate+1e-9){
+  focus={title:'Reduce fouls',text:saRate(p.foulRate)+' fouls per game versus '+saRate(b.foulRate)+' at this table. Practise controlled cue-ball routes and aim to lower your foul rate.'};
+ }else if(p.bonusRate<b.bonusRate-1e-9){
+  focus={title:'Bonus scoring',text:saRate(p.bonusRate)+' bonuses per game versus '+saRate(b.bonusRate)+' at this table. Practise potting and position play; aim to improve bonuses per game.'};
+ }else if(p.winRate<b.winRate-1e-9){
+  focus={title:'Game results',text:'Win rate was '+saPct(p.winRate)+' versus a '+saPct(b.winRate)+' equal share. Review your game-winning opportunities and practise final-ball decisions.'};
+ }else if(p.fouls>0){
+  focus={title:'Build consistency',text:'Keep the current scoring rates while aiming for more foul-free games in the next session.'};
+ }else{
+  focus={title:'Maintain clean play',text:'Try to repeat the foul-free session while improving your bonus scoring or win rate. Compare over a similar number of games.'};
+ }
+ return {strengths,focus};
+}
+const sessionAnalysisViews=new WeakMap();
+function renderSessionAnalysis(host,players,events,rates,roomKey,playerName,preferred){
+ if(!host)return;
+ const old=sessionAnalysisViews.get(host),same=old?.room===roomKey;
+ const ordered=players.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id),'en')).map(p=>({id:p.id,name:playerName(p)}));
+ const selected=(same&&ordered.some(p=>p.id===old.selected))?old.selected:ordered.some(p=>p.id===preferred)?preferred:ordered[0]?.id;
+ const data=sessionAssessmentData(players,sessionChartData(players,events,rates));
+ const view={room:roomKey,selected,ordered,data};
+ sessionAnalysisViews.set(host,view);
+ if(!old||host.querySelector?.('.saTabs')==null){
+  host.innerHTML='<div class="scHead"><h3>Performance analysis</h3><span class="saSample"></span></div><div class="saTabs" role="group" aria-label="Select player for analysis"></div><div class="saContent"></div>';
+  host.onclick=e=>{
+   const btn=e.target.closest?.('[data-sa-player]'),current=sessionAnalysisViews.get(host);
+   if(!btn||!current||!current.ordered.some(p=>p.id===btn.dataset.saPlayer))return;
+   current.selected=btn.dataset.saPlayer;paintSessionAnalysis(host);
+  };
+ }
+ paintSessionAnalysis(host);
+}
+function paintSessionAnalysis(host){
+ const v=sessionAnalysisViews.get(host);if(!v||!host.querySelector)return;
+ const tabs=host.querySelector('.saTabs'),content=host.querySelector('.saContent'),sample=host.querySelector('.saSample');
+ if(!tabs||!content||!sample)return;
+ const {data}=v;
+ sample.textContent=data.games+' completed game'+(data.games===1?'':'s');
+ const markup=v.ordered.map((p,i)=>'<button type="button" data-sa-player="'+escapeHtml(p.id)+'" title="'+escapeHtml(p.name)+'" aria-pressed="false"><span aria-hidden="true" class="scLegendShape scSeries'+i+'">'+sessionChartShapes[i]+'</span><span>'+escapeHtml(p.name)+'</span></button>').join('');
+ if(tabs.dataset.key!==markup){tabs.innerHTML=markup;tabs.dataset.key=markup;}
+ for(const btn of tabs.querySelectorAll('[data-sa-player]'))btn.setAttribute('aria-pressed',String(btn.dataset.saPlayer===v.selected));
+ const p=data.players.find(p=>p.id===v.selected);
+ if(!p||!data.games){content.innerHTML='<div class="scEmpty">Complete a game to unlock each player’s performance analysis.</div>';return;}
+ const b=data.benchmark;
+ const metrics=[
+  {label:'Win rate',value:p.winRate,bench:b.winRate,higher:true,fmt:saPct,detail:p.wins+' / '+p.games+' games won',compare:'Equal share'},
+  {label:'Bonuses / game',value:p.bonusRate,bench:b.bonusRate,higher:true,fmt:saRate,detail:p.bonuses+' bonuses potted',compare:'Table average'},
+  {label:'Fouls / game',value:p.foulRate,bench:b.foulRate,higher:false,fmt:saRate,detail:p.fouls+' recorded fouls',compare:'Table average'},
+  {label:'Foul-free games',value:p.cleanRate,bench:b.cleanRate,higher:true,fmt:saPct,detail:p.cleanGames+' / '+p.games+' games clean',compare:'Table average'}
+ ];
+ const cards=metrics.map(m=>{
+  const s=sessionAssessmentStatus(m.value,m.bench,m.higher);
+  return '<div class="saMetric"><small>'+m.label+'</small><strong>'+m.fmt(m.value)+'</strong><span class="saMetricDetail">'+m.detail+'</span><div class="saBenchmark"><span>'+m.compare+' '+m.fmt(m.bench)+'</span><b class="'+s.cls+'">'+s.label+'</b></div></div>';
+ }).join('');
+ const insight=sessionAssessmentInsights(p,b);
+ const extra=[['Net after foul fees',sessionChartMoney(p.net)],['Positive-net games',p.positiveGames+' / '+p.games],['Bonus-scoring games',p.bonusGames+' / '+p.games],['Best win streak',p.bestWinStreak],['Best foul-free streak',p.bestCleanStreak],['Bonus ball fouls',p.bonusBallFouls]];
+ if(v.ordered.length>2)extra.push(['Game Bao given',p.gameBao],['Bonus Bao given',p.bonusBao]);
+ const momentum=p.early&&p.late?'<div class="saMomentum"><div class="saSubhead"><h4>Session momentum</h4><span>First '+data.half+' vs last '+data.half+' games</span></div>'+
+  [['Win rate','winRate',saPct,true],['Bonuses / game','bonusRate',saRate,true],['Fouls / game','foulRate',saRate,false]].map(([label,key,fmt,higher])=>{
+   const a=p.early[key],z=p.late[key],diff=z-a,cls=Math.abs(diff)<1e-9?'saEven':(higher?diff>0:diff<0)?'saGood':'saWatch';
+   const trend=Math.abs(diff)<1e-9?'Unchanged':(higher?diff>0:diff<0)?'Improved':'Declined';
+   return '<div class="saTrend"><span>'+label+'</span><span>'+fmt(a)+' <span aria-hidden="true">→</span> <strong>'+fmt(z)+'</strong></span><b class="'+cls+'">'+trend+'</b></div>';
+  }).join('')+(data.games%2?'<p class="scNote">Middle game excluded for equal sample sizes.</p>':'')+'</div>':'<p class="saSmallNote">Complete at least 6 games for a first-half vs second-half comparison.</p>';
+ content.innerHTML=(data.games<5?'<p class="saSmallNote">Small sample — treat these results as an early snapshot, not a skill rating.</p>':'')+
+  (data.partial?'<p class="saSmallNote">Unfinished round excluded from the analysis.</p>':'')+
+  '<div class="saMetrics">'+cards+'</div><div class="saReview"><div class="saSubhead"><h4>What went well</h4></div><ul>'+insight.strengths.map(s=>'<li><b>'+escapeHtml(s.title)+'</b><span>'+escapeHtml(s.text)+'</span></li>').join('')+'</ul></div>'+
+  '<div class="saFocus"><div class="saSubhead"><h4>Next session focus</h4></div><b>'+escapeHtml(insight.focus.title)+'</b><p>'+escapeHtml(insight.focus.text)+'</p></div>'+momentum+
+  '<div class="saExtras">'+extra.map(([label,value])=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>').join('')+'</div>'+
+  '<p class="scNote">Benchmarks use this table’s completed games. Net excludes the table bill. '+(v.ordered.length>2?'Bonus Bao includes first-shot bonus ball fouls. ':'')+'Recorded outcomes guide the practice suggestions; shot difficulty, attempts and technique are not measured.</p>';
+}
+
 function renderStats(t=totals()){
  const sums={bonuses:0,games:0,fouls:0};
  $('statsRows').innerHTML=state.players.map(p=>{
@@ -1399,6 +1517,7 @@ function renderStats(t=totals()){
  $('bonusFoulTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${Object.values(t.bonusBallFouls).reduce((a,b)=>a+b,0)}</td><td>${Object.values(t.bonusFoulReceived).reduce((a,b)=>a+b,0)}</td>`;
  renderBaoStats();
  renderSessionChart($('sessionChart'),state.players,state.events,state.rates,session.code||state.players.map(p=>p.id).sort().join(','),state.endedAt,registeredPlayerName);
+ renderSessionAnalysis($('sessionAnalysis'),state.players,state.events,state.rates,session.code||state.players.map(p=>p.id).sort().join(','),registeredPlayerName,state.selected);
  renderRoundStats();
 }
 $('statsBtn').onclick=()=>{delete $('roundStats').dataset.rendered;$('statsDialog').showModal();renderStats()};

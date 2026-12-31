@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#050609">
-<title>Number Ball — Private Admin V1.1.6</title>
+<title>Number Ball — Private Admin V1.1.7</title>
 <script id="adminThemeInit">
 (function(){
  const KEY='sg_nb_appearance_v1';
@@ -111,11 +111,21 @@ html[data-theme=scoreline] .sessionChart{--sc1:#97cbb9;--sc2:#d9af83;--sc3:#a8bc
 .scInspect{border-top:1px solid var(--line);padding-top:9px;margin-top:2px}.scInspectHead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}.scInspectHead strong{font-size:13px;display:block}.scWinner{display:block;color:var(--sc-muted);font-size:10px;margin-top:3px;overflow-wrap:anywhere}.scPicker{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--sc-muted);white-space:nowrap}.scPicker select{width:auto;max-width:150px;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:7px 6px;border-radius:6px;font-size:11px}
 .scLegend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.scLegendItem{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 8px;border:1px solid var(--line);background:var(--bg);border-radius:7px}.scLegendName{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;font-weight:700}.scLegendName>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.scLegendShape{color:var(--sc-series);font-size:12px;flex-shrink:0}.scValue{color:var(--sc-series);font-size:14px;font-weight:850;white-space:nowrap;font-variant-numeric:tabular-nums}.scNote{color:var(--sc-muted);font-size:10px;line-height:1.55;margin:10px 0 0}.scEmpty{padding:30px 10px;text-align:center;color:var(--sc-muted);font-size:12px;line-height:1.6}
 @media(max-width:400px){.sessionChart{padding:9px}.scPicker>span{display:none}.scLegendItem{padding:8px 6px}.scValue{font-size:12px}.scLegendName{font-size:10px}}
+/* Player session report — relies on the chart's theme-aware palette. */
+.sessionAnalysis .scHead{margin-bottom:10px}.saSample{font-size:10px;color:var(--sc-muted);text-align:right;line-height:1.35}
+.saTabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
+.saTabs button{min-width:0;flex:1 1 calc(25% - 5px);display:flex;gap:5px;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:10px 7px;font-size:11px;font-weight:800}
+.saTabs button>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.saTabs button[aria-pressed=true]{background:var(--sc-accent);border-color:var(--sc-accent);color:var(--sc-active-ink)}.saTabs button[aria-pressed=true] .scLegendShape{color:currentColor}
+.saMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.saMetric{display:flex;flex-direction:column;min-width:0;padding:12px 10px;background:var(--bg);border:1px solid var(--line);border-radius:8px}.saMetric>small{font-size:11px;font-weight:700;color:var(--sc-muted)}.saMetric>strong{display:block;font-size:26px;letter-spacing:-.045em;font-weight:850;line-height:1.2;margin:4px 0;font-variant-numeric:tabular-nums}.saMetricDetail{font-size:10px;color:var(--sc-muted);overflow-wrap:anywhere}.saBenchmark{border-top:1px solid var(--line);margin-top:9px;padding-top:7px;display:flex;flex-direction:column;gap:3px;font-size:10px;line-height:1.4}.saBenchmark>span{color:var(--sc-muted)}.saGood{color:var(--sc1)}.saWatch{color:var(--sc2)}.saEven{color:var(--sc-muted)}
+.saReview,.saMomentum,.saFocus{border:1px solid var(--line);border-radius:8px;padding:11px;margin-top:9px;background:var(--bg)}.saSubhead{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:8px}.saSubhead h4{margin:0;font-size:12px;font-weight:850}.saSubhead span{color:var(--sc-muted);font-size:10px;text-align:right}
+.saReview ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}.saReview li{padding-left:9px;border-left:2px solid var(--sc1);display:grid;gap:2px}.saReview li b,.saFocus>b{font-size:12px;line-height:1.4}.saReview li span,.saFocus p{font-size:11px;color:var(--sc-muted);line-height:1.55;margin:0}.saFocus{border-left:3px solid var(--sc2)}.saFocus p{margin-top:4px}.saTrend{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:11px}.saTrend>span:nth-child(2){white-space:nowrap;color:var(--sc-muted);font-variant-numeric:tabular-nums}.saTrend>span:nth-child(2) strong{color:var(--sc-ink)}.saTrend>b{font-size:10px;text-align:right;min-width:53px}
+.saExtras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 11px;margin-top:10px}.saExtras>div{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:8px 0;border-bottom:1px solid var(--line);font-size:11px}.saExtras>div span{color:var(--sc-muted);line-height:1.4}.saExtras strong{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}.saSmallNote{font-size:10px;color:var(--sc-muted);line-height:1.45;margin:8px 0}
+@media(max-width:420px){.saTabs button{flex-basis:calc(50% - 5px);font-size:11px}.saMetric{padding:9px 8px}.saMetric>strong{font-size:23px}.saBenchmark{font-size:9px}.saTrend{gap:6px;font-size:10px}.saTrend>b{font-size:9px;min-width:45px}.saExtras{grid-template-columns:1fr}.saReview,.saFocus,.saMomentum{padding:9px}}
 </style>
 </head>
 <body>
 <main class="wrap">
-<header class="top"><div class="logo"><span class="ball">15</span><div><div class="kicker">NUMBER BALL · V1.1.6</div><h1>Admin Dashboard</h1></div></div><a class="back" href="./index.html">← Scorekeeper</a></header>
+<header class="top"><div class="logo"><span class="ball">15</span><div><div class="kicker">NUMBER BALL · V1.1.7</div><h1>Admin Dashboard</h1></div></div><a class="back" href="./index.html">← Scorekeeper</a></header>
 <section id="loginScreen" class="authbox panel"><div class="kicker">Private access</div><h2>Sign in as admin</h2><p class="lead">View every Number Ball session saved in Firebase, including rooms you have never joined on this device. Only an explicitly approved Firebase user can list all rooms.</p>
 <form id="adminLoginForm" class="formgrid"><label>Email<input id="adminEmail" type="email" autocomplete="username" required placeholder="Your admin email"></label><label>Password<input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Firebase admin password"></label><button id="adminLoginBtn" class="primary" type="submit">Sign in</button></form>
 <p class="notice" id="loginError" role="alert" hidden></p>
@@ -133,7 +143,7 @@ html[data-theme=scoreline] .sessionChart{--sc1:#97cbb9;--sc2:#d9af83;--sc3:#a8bc
 <dialog id="adminDeleteDialog" aria-labelledby="deleteTitle"><div class="deleteInner"><h2 id="deleteTitle">Delete item</h2><p id="deleteExplain" class="muted"></p><div class="deleteTarget" id="deleteTarget"></div><label class="deleteCheck"><input id="deleteAcknowledged" type="checkbox"><span>I have checked this record and want to archive and delete it.</span></label><p class="notice" id="deleteError" hidden></p><div class="deleteActions"><button id="deleteCancel" type="button" class="secondary">Cancel</button><button id="deleteConfirm" type="button" class="secondary danger" disabled>Archive &amp; delete</button></div></div></dialog>
 </main>
 <script src="./firebase-config.js"></script>
-<script src="./admin.js?v=1.1.6" defer></script>
+<script src="./admin.js?v=1.1.7" defer></script>
 </body></html>
 
 <!-- Fonts used for optional themes (SIL Open Font License):
