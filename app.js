@@ -200,7 +200,7 @@ async function initSavedRoster(){
 async function ensurePlayerDirectory(){if(!rosterState.unsubscribe)await initSavedRoster();if(!rosterState.code)throw Error('Player directory is unavailable.');}
 function createThreeLetterTag(){const used=new Set(Object.values(shortTags()));for(let i=0;i<300;i++){const bytes=new Uint32Array(3);crypto.getRandomValues(bytes);const code=Array.from(bytes,x=>String.fromCharCode(65+x%26)).join('');if(!used.has(code))return code;}throw Error('Could not allocate player tag');}
 let profileDetailId=null,profileReadToken=0,profilePeriod='all',profileRoomCache=[];
-let awardFilter='all',profilePhoto=null,photoStatus='loading',photoToken=0,photoEditToken=0,photoDraft=null,photoChanged=false,photoProcessing=false,photoSaving=false;
+let awardFilter='all',awardCategory='all',profilePhoto=null,photoStatus='loading',photoToken=0,photoEditToken=0,photoDraft=null,photoChanged=false,photoProcessing=false,photoSaving=false;
 const PHOTO_LIMIT=50000;
 function validProfilePhoto(value){return typeof value==='string'&&value.length<=PHOTO_LIMIT&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value);}
 function drawProfilePhoto(prefix,name,photo){
@@ -349,6 +349,7 @@ function setupRoster(){
   finally{photoSaving=false;renderPhotoEditor(p.name);}
  };
  $('awardFilter').onchange=()=>{awardFilter=$('awardFilter').value;if(!profileLoading)renderAchievements();};
+ $('awardCategory').onchange=()=>{awardCategory=$('awardCategory').value;if(!profileLoading)renderAchievements();};
  document.querySelectorAll('[data-profile-period]').forEach(b=>b.onclick=()=>{
   profilePeriod=b.dataset.profilePeriod;if(!profileLoading)renderPlayerAnalytics();
  });
@@ -458,7 +459,7 @@ function renderProfilePerformance(){
  const sessionStats=[...sessions.values()].map(sumRounds);
  $('profileRecords').innerHTML=metricCards([['Best win streak',n?maxWin:'—'],['Best foul-free streak',n?maxClean:'—'],['Best No Game Bao streak',rounds.some(r=>r.stats.baoEligibleGames)?maxNoBao:'—'],['Most bonuses in a game',n?mostBonus:'—'],['Most wins in a session',n?Math.max(...sessionStats.map(t=>t.won)):'—'],['Best session net',n?profileSignedMoney(Math.max(...sessionStats.map(t=>t.net))):'—']]);
 }
-const AWARD_GROUPS=['Career milestones','Winning streaks','Bonus mastery','Cue control','Bao defence','Improvement'];
+const AWARD_GROUPS=['Career milestones','Winning streaks','Bonus mastery','Cue control','Bao defence','Improvement','Foul Hall of Fame'];
 function computeAchievements(rounds){
  // Stable keys let each metric share a calculation with every milestone tier.
  const rows=[
@@ -487,20 +488,47 @@ function computeAchievements(rounds){
   ['Great Escape','🧱','Give no Game or Bonus Bao for 5 consecutive eligible games','Bao defence','noBao',5,' games'],
   ['Bao Fortress','🏰','Give no Game or Bonus Bao for 10 consecutive eligible games','Bao defence','noBao',10,' games'],
   ['Level Up','🚀','Improve win rate by 20 percentage points over two 20-game windows','Improvement','improvement',20,' pp'],
-  ['Back on Track','🔄','Win a game after losing 5 consecutive games','Improvement','rebound',1,' comebacks']
+  ['Back on Track','🔄','Win a game after losing 5 consecutive games','Improvement','rebound',1,' comebacks'],
+  ['Aiyo!','😅','Record your first foul in a completed game','Foul Hall of Fame','careerFouls',1,' fouls'],
+  ['Small Donation','🪙','Record 10 career fouls','Foul Hall of Fame','careerFouls',10,' fouls'],
+  ['Table Sponsor','💸','Record 25 career fouls','Foul Hall of Fame','careerFouls',25,' fouls'],
+  ['Honorary Towkay','🕶️','Record 50 career fouls','Foul Hall of Fame','careerFouls',50,' fouls'],
+  ['Foul Century','💯','Record 100 career fouls','Foul Hall of Fame','careerFouls',100,' fouls'],
+  ['Foul Hat Trick','🎩','Commit 3 fouls in a single completed game','Foul Hall of Fame','roundFouls',3,' fouls'],
+  ['Foul-a-Palooza','🎪','Commit 5 fouls in a single completed game','Foul Hall of Fame','roundFouls',5,' fouls'],
+  ['Wrong Kind of Streak','🔁','Record at least one foul in 3 consecutive completed games','Foul Hall of Fame','foulStreak',3,' games'],
+  ['Bonus Ball Betrayal','💥','Record your first bonus ball foul','Foul Hall of Fame','careerBonusFouls',1,' fouls'],
+  ['Bonus Ball Nemesis','😈','Record 10 bonus ball fouls in completed games','Foul Hall of Fame','careerBonusFouls',10,' fouls'],
+  ['Bao Delivery Service','📦','Give 3 Bonus Bao penalties through first-shot bonus ball fouls (3–4 players)','Foul Hall of Fame','careerFoulBao',3,' Bao'],
+  ['Clean Victory','🏆','Win a completed game without committing a foul','Cue control','cleanWin',1,' games'],
+  ['Clean Hundred','💎','Complete 100 foul-free games in your career','Cue control','careerClean',100,' games'],
+  ['Reformed Foulster','🧘','Play 3 consecutive foul-free games after a game with a foul','Cue control','foulRecovery',3,' games'],
+  ['Back in Control','🎯','Reduce fouls by at least 50% between consecutive 20-game windows (at least 4 fouls in the earlier window)','Improvement','foulReduction',50,'%']
  ];
  const awards=rows.map(([name,icon,text,group,key,target,unit])=>({name,icon,text,group,key,target,unit,best:0,earnedAt:null}));
  const sorted=rounds.filter(r=>r.ts<=Date.now()).sort((a,b)=>a.ts-b.ts);
  let win=0,clean=0,loss=0,noGameBao=0,noBao=0,bonuses=0,wins=0;
- const cumulative=[0];
+ let careerFouls=0,careerBonusFouls=0,careerFoulBao=0,careerClean=0,foulStreak=0,foulRecovery=0,sawFoul=false;
+ const cumulative=[0],cumulativeFouls=[0];
  sorted.forEach((g,i)=>{
   const t=g.stats,rebound=t.won&&loss>=5?1:0;
   win=t.won?win+1:0;loss=t.won?0:loss+1;clean=t.fouls===0?clean+1:0;
   // Two-player games do not advance or reset the eligible Bao streaks.
   if(t.baoEligibleGames){noGameBao=t.baoGame===0?noGameBao+1:0;noBao=t.baoGame===0&&t.baoBonus===0?noBao+1:0;}
   bonuses+=Number(t.bonuses)||0;wins+=t.won?1:0;cumulative.push(wins);
+  const roundFouls=Math.max(0,Number(t.fouls)||0);
+  careerFouls+=roundFouls;careerBonusFouls+=Math.max(0,Number(t.bonusBallFouls)||0);
+  // A first-shot bonus ball foul can count as Bonus Bao; do not confuse it
+  // with ordinary bonus Bao or two-player bonus foul payments.
+  careerFoulBao+=(Array.isArray(g.records)?g.records:[]).reduce((n,r)=>n+(r.kind==='foul'&&r.bonusBallFouls>0&&r.baoBonus>0?1:0),0);
+  if(roundFouls>0){foulStreak++;sawFoul=true;foulRecovery=0;}
+  else{careerClean++;foulStreak=0;if(sawFoul)foulRecovery++;}
+  cumulativeFouls.push(careerFouls);
   const end=i+1,improvement=i>=39?(cumulative[end]-2*cumulative[end-20]+cumulative[end-40])*5:0;
-  const metrics={games:end,wins,winStreak:win,cleanStreak:clean,roundBonus:Number(t.bonuses)||0,bonuses,perfect:t.won&&t.bonuses>0&&t.fouls===0?1:0,noGameBao,noBao,improvement,rebound};
+  const priorFouls=end>=40?cumulativeFouls[end-20]-cumulativeFouls[end-40]:0;
+  const recentFouls=end>=40?cumulativeFouls[end]-cumulativeFouls[end-20]:0;
+  const foulReduction=priorFouls>=4?Math.max(0,Math.floor(100*(priorFouls-recentFouls)/priorFouls)):0;
+  const metrics={games:end,wins,winStreak:win,cleanStreak:clean,roundBonus:Number(t.bonuses)||0,bonuses,perfect:t.won&&t.bonuses>0&&t.fouls===0?1:0,noGameBao,noBao,improvement,rebound,careerFouls,roundFouls,foulStreak,careerBonusFouls,careerFoulBao,careerClean,cleanWin:t.won&&roundFouls===0?1:0,foulRecovery,foulReduction};
   for(const a of awards){const value=metrics[a.key];a.best=Math.max(a.best,value);if(value>=a.target&&a.earnedAt===null)a.earnedAt=g.ts;}
  });
  return {awards,games:sorted.length};
@@ -511,15 +539,16 @@ function renderAchievements(){
  $('achievementCount').textContent=`${count} / ${awards.length} unlocked`;
  $('awardTabBtn').textContent='Awards'+(count?' · '+count:'');
  $('awardFilter').value=awardFilter;
+ $('awardCategory').value=awardCategory;
  const card=a=>{
-  const unlocked=a.earnedAt!==null,needsHistory=a.key==='improvement'&&games<40;
+  const unlocked=a.earnedAt!==null,needsHistory=['improvement','foulReduction'].includes(a.key)&&games<40;
   const progress=needsHistory?`${games}/40 games`:`${Math.min(a.target,a.best)} / ${a.target}${a.unit}`;
   const bar=needsHistory?games/40:Math.min(1,a.best/a.target);
-  return `<div class="awardCard ${unlocked?'earned':''}"><div class="awardIcon">${a.icon}</div><div class="awardBody"><div class="awardHead"><b>${a.name}</b><span class="awardBadge">${unlocked?'UNLOCKED':'LOCKED'}</span></div><p>${a.text}</p><div class="awardBar"><i style="width:${bar*100}%"></i></div><small>${unlocked?'Earned '+new Date(a.earnedAt).toLocaleDateString('en-SG'):progress}</small></div></div>`;
+  return `<div class="awardCard ${unlocked?'earned':''}${a.group==='Foul Hall of Fame'?' foulHall':''}"><div class="awardIcon">${a.icon}</div><div class="awardBody"><div class="awardHead"><b>${a.name}</b><span class="awardBadge">${unlocked?'UNLOCKED':'LOCKED'}</span></div><p>${a.text}</p><div class="awardBar"><i style="width:${bar*100}%"></i></div><small>${unlocked?'Earned '+new Date(a.earnedAt).toLocaleDateString('en-SG'):progress}</small></div></div>`;
  };
- $('achievementCards').innerHTML=AWARD_GROUPS.map(group=>{
+ $('achievementCards').innerHTML=AWARD_GROUPS.filter(group=>awardCategory==='all'||group===awardCategory).map(group=>{
   const list=awards.filter(a=>a.group===group),visible=list.filter(a=>awardFilter==='all'||(a.earnedAt!==null)===(awardFilter==='unlocked'));
-  return visible.length?`<section class="awardGroup"><div class="awardGroupHead"><h4>${group}</h4><span>${list.filter(a=>a.earnedAt!==null).length}/${list.length}</span></div>${visible.map(card).join('')}</section>`:'';
+  return visible.length?`<section class="awardGroup"><div class="awardGroupHead"><h4>${group}</h4><span>${list.filter(a=>a.earnedAt!==null).length}/${list.length}</span></div>${group==='Foul Hall of Fame'?'<p class="foulHallNote">For laughs only — these are recorded mistakes, not performance targets.</p>':''}${visible.map(card).join('')}</section>`:'';
  }).join('')||'<p class="profileGraphEmpty">No matching achievements yet.</p>';
 }
 function updateOpponentOptions(){
@@ -631,7 +660,7 @@ function renderPlayerAnalytics(){
 }
 async function openPlayerProfile(profileId){
  const p=rosterState.profiles.find(x=>x.id===profileId);if(!p)return;
- if(profileDetailId!==profileId){profilePeriod='all';profileView='overview';profileOpponent='';comparisonScope='shared';awardFilter='all';}
+ if(profileDetailId!==profileId){profilePeriod='all';profileView='overview';profileOpponent='';comparisonScope='shared';awardFilter='all';awardCategory='all';}
  profileDetailId=profileId;loadProfilePhoto(p);profileLoading=true;profileRoomCache=[];opponentCache=null;opponentReadToken++;
  $('profileDetailName').textContent=p.name;$('profileShortCode').textContent='· '+(shortTags()[profileId]||'')+(p.archivedAt?' · ARCHIVED':'');
  $('profileNote').textContent=p.note||'';$('profileNote').hidden=!p.note;
