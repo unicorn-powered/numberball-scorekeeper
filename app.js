@@ -1536,6 +1536,13 @@ function paintSessionAnalysis(host){
 }
 
 function renderStats(t=totals()){
+ // Draw just the visible pane; every tab reads the current live ledger on activation.
+ if(statsView==='performance'){
+  renderSessionChart($('sessionChart'),state.players,state.events,state.rates,session.code||state.players.map(p=>p.id).sort().join(','),state.endedAt,registeredPlayerName);
+  renderSessionAnalysis($('sessionAnalysis'),state.players,state.events,state.rates,session.code||state.players.map(p=>p.id).sort().join(','),registeredPlayerName,state.selected);
+  return;
+ }
+ if(statsView==='history'){renderRoundStats();return;}
  const sums={bonuses:0,games:0,fouls:0};
  $('statsRows').innerHTML=state.players.map(p=>{
   const bonus=t.bonuses[p.id]||0,game=t.games[p.id]||0,foul=t.fouls[p.id]||0;
@@ -1546,11 +1553,41 @@ function renderStats(t=totals()){
  $('bonusFoulRows').innerHTML=state.players.map(p=>`<tr><td><span class="statsName">${escapeHtml(name(p.id))}</span></td><td>${t.bonusBallFouls[p.id]}</td><td>${t.bonusFoulReceived[p.id]}</td></tr>`).join('');
  $('bonusFoulTotals').innerHTML=`<td><span class="statsName">Total</span></td><td>${Object.values(t.bonusBallFouls).reduce((a,b)=>a+b,0)}</td><td>${Object.values(t.bonusFoulReceived).reduce((a,b)=>a+b,0)}</td>`;
  renderBaoStats();
- renderSessionChart($('sessionChart'),state.players,state.events,state.rates,session.code||state.players.map(p=>p.id).sort().join(','),state.endedAt,registeredPlayerName);
- renderSessionAnalysis($('sessionAnalysis'),state.players,state.events,state.rates,session.code||state.players.map(p=>p.id).sort().join(','),registeredPlayerName,state.selected);
- renderRoundStats();
 }
-$('statsBtn').onclick=()=>{delete $('roundStats').dataset.rendered;$('statsDialog').showModal();renderStats()};
+const statsViews=[{key:'overview',tab:'statsOverviewTab',pane:'statsOverviewPane'},{key:'performance',tab:'statsPerformanceTab',pane:'statsPerformancePane'},{key:'history',tab:'statsHistoryTab',pane:'statsHistoryPane'}];
+let statsView='overview',statsScroll={overview:0,performance:0,history:0};
+function setStatsView(key,{reset=false,focus=false}={}){
+ const target=statsViews.find(v=>v.key===key);if(!target)return false;
+ if(!reset&&key===statsView){if(focus)$(target.tab).focus?.();return true;}
+ const body=$('statsBody');
+ if(reset)statsScroll={overview:0,performance:0,history:0};
+ else if(key!==statsView)statsScroll[statsView]=body.scrollTop||0;
+ statsView=key;
+ for(const v of statsViews){
+  const active=v.key===key,b=$(v.tab),panel=$(v.pane);
+  b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;panel.hidden=!active;
+ }
+ // Render after unhiding so the SVG chart is measured at its actual width.
+ renderStats();
+ body.scrollTop=statsScroll[key]||0;
+ if(focus)$(target.tab).focus?.();
+ return true;
+}
+for(const v of statsViews)$(v.tab).onclick=()=>setStatsView(v.key);
+$('statsViewTabs').onkeydown=e=>{
+ const current=statsViews.findIndex(v=>v.tab===e.target.id);if(current<0)return;
+ let next;
+ if(e.key==='ArrowRight')next=(current+1)%statsViews.length;
+ else if(e.key==='ArrowLeft')next=(current+statsViews.length-1)%statsViews.length;
+ else if(e.key==='Home')next=0;
+ else if(e.key==='End')next=statsViews.length-1;
+ else return;
+ e.preventDefault();setStatsView(statsViews[next].key,{focus:true});
+};
+$('statsBtn').onclick=()=>{
+ delete $('roundStats').dataset.rendered;
+ $('statsDialog').showModal();setStatsView('overview',{reset:true});
+};
 $('scoreMenu').querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{$('scoreMenu').open=false}));
 document.addEventListener('pointerdown',e=>{const menu=$('scoreMenu');if(menu.open&&!menu.contains(e.target))menu.open=false;});
 let compactHistoryExpanded=false;
