@@ -121,7 +121,7 @@ async function loadAll(){
    fb.dbAPI.get(fb.dbAPI.ref(fb.db,'playerSessions'))
   ]);
   const incoming=roomsSnap.val()||{};
-  rooms=Object.entries(incoming).filter(([id,r])=>r&&typeof r==='object').map(([code,r])=>normaliseRoom(code,r)).sort((a,b)=>b.latest-a.latest);
+  rooms=Object.entries(incoming).filter(([id,r])=>r&&typeof r==='object').map(([code,r])=>normaliseRoom(code,r)).sort((a,b)=>b.createdAt-a.createdAt||a.code.localeCompare(b.code));
   const rosterData=rostersSnap.val()||{};
   rosters=Object.entries(rosterData).filter(([id,r])=>r&&typeof r==='object').map(([id,r])=>({id,name:String(r.name||'Players'),raw:r}));
   profiles=Object.entries(profilesSnap.val()||{}).filter(([id,p])=>p&&p.name).map(([id,p])=>({id,name:String(p.name),nickname:String(p.nickname||''),note:String(p.note||''),createdAt:Number(p.createdAt)||0,archivedAt:Number(p.archivedAt)>0?Number(p.archivedAt):null,shortCode:String(p.shortCode||''),rosterId:rosters.find(r=>r.raw.profiles?.[id])?.id||null,rosterName:rosters.some(r=>r.raw.profiles?.[id])?'Imported player':'Shared player'}));

@@ -23,7 +23,7 @@ function setBusy(busy,text=''){
  if(text){const err=$('createError');if(!$('createSessionDialog').open){$('joinError').textContent=text;$('joinError').hidden=false}else{err.textContent=text;err.hidden=false}}
 }
 function showWelcome(){showSessions()}
-function startRoom(mode,code,initialState){
+function startRoom(mode,code,initialState,createdAt=null){
  clearScoreboardPhotos();
  session.mode=mode;session.code=code;session.connected=false;session.dataReady=false;
  resetActivityWatch(code);
@@ -31,7 +31,7 @@ function startRoom(mode,code,initialState){
  state.selected=localStorage.getItem('sg_nb_selection_'+code)||state.players[0].id;
  $('sessionsScreen').hidden=true;$('appShell').hidden=false;window.scrollTo(0,0);
  $('roomCode').textContent=code;$('shareBtn').hidden=false;setConnectionStatus('connecting');
- localStorage.setItem(LAST_ROOM_KEY,code);rememberRoom(code,state,true);
+ localStorage.setItem(LAST_ROOM_KEY,code);rememberRoom(code,state,true,createdAt);
  const url=new URL(location.href);url.searchParams.set('room',code);
  if(location.protocol==='https:'||location.protocol==='http:')history.replaceState(null,'',url.pathname+url.search+url.hash);
  render();
@@ -122,23 +122,39 @@ async function ensureFirebase(){if(!configured)throw Error('Firebase not configu
 async function createLiveRoom(data){if(!Array.isArray(data.players)||data.players.length<2||data.players.length>4)throw Error('Choose 2–4 players');const fb=await ensureFirebase();
  for(let tries=0;tries<5;tries++){const code=generateRoomCode(),ref=fb.dbAPI.ref(fb.db,'rooms/'+code);
  try{
-  await fb.dbAPI.set(ref,{createdBy:session.uid,createdAt:Date.now(),data:roomPayload(data)});
+  const createdAt=Date.now();
+  await fb.dbAPI.set(ref,{createdBy:session.uid,createdAt,data:roomPayload(data)});
   // Global profile history index; player IDs are immutable, and the room record is authoritative.
   const linked=data.players.filter(p=>validProfileId(p.profileId));
   if(linked.length){
-   const links=Object.fromEntries(linked.map(p=>[`playerSessions/${p.profileId}/${code}`,{createdAt:Date.now()}]));
+   const links=Object.fromEntries(linked.map(p=>[`playerSessions/${p.profileId}/${code}`,{createdAt}]));
    try{await fb.dbAPI.update(fb.dbAPI.ref(fb.db),links);}
    catch(err){console.warn('Player history index failed',err);notify('Room created, but player history did not link. Check new Firebase rules.');}
   }
-  await joinLiveRoom(code,data);return;
+  await joinLiveRoom(code,data,createdAt);return;
  }catch(e){if(/permission.denied/i.test(String(e?.message||e))&&tries<4)continue;throw e;}}
  throw Error('Could not generate a unique room. Try again.');}
+// Parent room metadata contains its original creation timestamp. Read the
+// specific known room, never the full rooms collection. Legacy rules that
+// only allow reading /data can still join without replacing cached dates.
+async function fetchRoomRecord(fb,code){
+ let snap;
+ try{snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+code));}
+ catch(error){
+  if(!/permission.denied|PERMISSION_DENIED/i.test(String(error?.code||'')+' '+String(error?.message||error)))throw error;
+  const legacy=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+code+'/data'));
+  return legacy.exists()?{data:legacy.val(),createdAt:null}:null;
+ }
+ if(!snap.exists())return null;
+ const raw=snap.val();
+ return raw?.data&&typeof raw.data==='object'?{data:raw.data,createdAt:validCreationDate(raw.createdAt)}:null;
+}
 async function joinFromInput(raw){
  const code=normalizeRoomCode(raw);
  if(!validRoomCode(code)){$('joinError').textContent='Enter a valid six-character code (or older eight-character code).';$('joinError').hidden=false;if(!$('joinSessionDialog').open)openJoinDialog(raw);return;}
- try{setBusy(true);const fb=await ensureFirebase();const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+code+'/data'));
-  if(!snap.exists())throw Error('Room not found. Check the code.');
-  await joinLiveRoom(code,snap.val());if($('joinSessionDialog').open)$('joinSessionDialog').close();
+ try{setBusy(true);const fb=await ensureFirebase();const room=await fetchRoomRecord(fb,code);
+  if(!room)throw Error('Room not found. Check the code.');
+  await joinLiveRoom(code,room.data,room.createdAt);if($('joinSessionDialog').open)$('joinSessionDialog').close();
  }catch(e){if(!$('joinSessionDialog').open)openJoinDialog(code);$('joinError').textContent=firebaseError(e);$('joinError').hidden=false;notify('Could not join room');console.warn(e)}
  finally{setBusy(false)}
 }
@@ -930,8 +946,8 @@ function applyLiveSnapshot(code,raw){
  render();
  if(newEvents.length){pulseActivity();queueAnnouncements(newEvents);}
 }
-async function joinLiveRoom(code,initial){const fb=await ensureFirebase();if(session.unsubscribe){session.unsubscribe();session.unsubscribe=null}if(session.unsubConnection){session.unsubConnection();session.unsubConnection=null}
- startRoom('live',code,initial);
+async function joinLiveRoom(code,initial,createdAt=null){const fb=await ensureFirebase();if(session.unsubscribe){session.unsubscribe();session.unsubscribe=null}if(session.unsubConnection){session.unsubConnection();session.unsubConnection=null}
+ startRoom('live',code,initial,createdAt);
  session.unsubscribe=fb.dbAPI.onValue(fb.dbAPI.ref(fb.db,'rooms/'+code+'/data'),snap=>{
  if(session.mode!=='live'||session.code!==code)return;
  if(!snap.exists()){session.dataReady=false;setConnectionStatus('missing');return;}
@@ -967,28 +983,41 @@ function setConnectionStatus(override=''){
  if(!session.dataReady){el.textContent='○ Connecting…';return;}
  el.textContent='● Live · Synced';el.classList.add('is-live');
 }
+// A room may have been saved by an older app without creation metadata.
+ // Never substitute its last-opened timestamp for an unknown creation date.
+function validCreationDate(value){
+ const n=Number(value);return Number.isSafeInteger(n)&&n>0&&n<=8640000000000000?n:null;
+}
+function compareSavedRooms(a,b){
+ const ac=a.createdAt||0,bc=b.createdAt||0;
+ return bc-ac||(!ac&&!bc?(b.opened||0)-(a.opened||0):0)||a.code.localeCompare(b.code);
+}
+function sessionCreationLabel(value){
+ const created=validCreationDate(value);
+ return created?'Created '+new Date(created).toLocaleString('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Creation date unavailable';
+}
 function savedRooms(){
  let arr=[];try{const parsed=JSON.parse(localStorage.getItem(SAVED_ROOMS_KEY)||'[]');if(Array.isArray(parsed))arr=parsed;}catch(e){}
- arr=arr.filter(item=>item&&validRoomCode(item.code)).map(item=>({code:item.code,opened:Number(item.opened)||0,players:Array.isArray(item.players)?item.players.slice(0,4).map(String):[],games:Number(item.games)||0,unavailable:!!item.unavailable,endedAt:Number(item.endedAt)||null,settledAt:Number(item.settledAt)||null}));
- const legacy=normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY));if(validRoomCode(legacy)&&!arr.some(item=>item.code===legacy))arr.push({code:legacy,opened:0,players:[],games:0});
- return Array.from(new Map(arr.map(item=>[item.code,item])).values()).sort((a,b)=>b.opened-a.opened);
+ arr=arr.filter(item=>item&&validRoomCode(item.code)).map(item=>({code:item.code,opened:Number(item.opened)||0,createdAt:validCreationDate(item.createdAt),players:Array.isArray(item.players)?item.players.slice(0,4).map(String):[],games:Number(item.games)||0,unavailable:!!item.unavailable,endedAt:Number(item.endedAt)||null,settledAt:Number(item.settledAt)||null}));
+ const legacy=normalizeRoomCode(localStorage.getItem(LAST_ROOM_KEY));if(validRoomCode(legacy)&&!arr.some(item=>item.code===legacy))arr.push({code:legacy,opened:0,createdAt:null,players:[],games:0});
+ return Array.from(new Map(arr.map(item=>[item.code,item])).values()).sort(compareSavedRooms);
 }
 function persistSavedRooms(rooms){try{localStorage.setItem(SAVED_ROOMS_KEY,JSON.stringify(rooms.slice(0,100)))}catch(e){console.warn('Could not save room history',e)}}
-function rememberRoom(code,roomState,touch){
+function rememberRoom(code,roomState,touch,createdAt=null){
  if(!validRoomCode(code))return;
  const rooms=savedRooms(),prior=rooms.find(r=>r.code===code)||{code,opened:0,players:[],games:0};
- const entry={...prior,opened:touch?Date.now():prior.opened,unavailable:false};
+ const entry={...prior,opened:touch?Date.now():prior.opened,createdAt:validCreationDate(createdAt)??validCreationDate(prior.createdAt),unavailable:false};
  if(roomState&&typeof roomState==='object'){
    const players=Array.isArray(roomState.players)?roomState.players:Object.values(roomState.players||{});
    if(players.length>=2&&players.length<=4)entry.players=players.map(p=>registeredPlayerName(p)).slice(0,4);
    const events=Array.isArray(roomState.events)?roomState.events:Object.values(roomState.events||{});
    entry.games=events.filter(e=>e?.kind==='game').length;entry.endedAt=Number(roomState.endedAt)||null;entry.settledAt=entry.endedAt&&roomState.tableSettlement&&roomState.billNeedsReview!==true?Number(roomState.settledAt)||null:null;
  }
- persistSavedRooms([entry,...rooms.filter(r=>r.code!==code)].sort((a,b)=>b.opened-a.opened));
+ persistSavedRooms([entry,...rooms.filter(r=>r.code!==code)].sort(compareSavedRooms));
 }
 function forgetSavedRoom(code){
  const rooms=savedRooms().filter(r=>r.code!==code);persistSavedRooms(rooms);
- if(localStorage.getItem(LAST_ROOM_KEY)===code){if(rooms.length)localStorage.setItem(LAST_ROOM_KEY,rooms[0].code);else localStorage.removeItem(LAST_ROOM_KEY)}
+ if(localStorage.getItem(LAST_ROOM_KEY)===code){if(rooms.length)localStorage.setItem(LAST_ROOM_KEY,rooms.slice().sort((a,b)=>b.opened-a.opened)[0].code);else localStorage.removeItem(LAST_ROOM_KEY)}
 }
 function renderSavedRooms(){
  const all=savedRooms(),q=$('sessionSearch').value.trim().toLowerCase();
@@ -996,8 +1025,8 @@ function renderSavedRooms(){
  $('sessionListStatus').textContent=`${all.length} saved room${all.length===1?'':'s'} on this device`;
  $('sessionsList').innerHTML=rooms.length?rooms.map(r=>{
   const names=r.players.length?r.players.join(' · '):'Open to load player names';
-  const last=r.opened?new Date(r.opened).toLocaleString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Previously visited';
-  return `<div class="savedRoom"><button type="button" class="savedRoomInfo" data-open-room="${escapeHtml(r.code)}" aria-label="Open room ${escapeHtml(r.code)}"><span class="savedRoomTop"><strong class="savedRoomCode">${escapeHtml(r.code)}</strong>${r.code===session.code?'<span class="savedRoomBadge">CURRENT</span>':''}${r.settledAt?'<span class="savedRoomBadge settledRoomBadge">SETTLED</span>':r.endedAt?'<span class="savedRoomBadge endedRoomBadge">ENDED</span>':'<span class="savedRoomBadge openRoomBadge">LIVE</span>'}</span><span class="savedRoomPeople">${escapeHtml(names)}</span><span class="savedRoomMeta">${r.games} completed game${r.games===1?'':'s'} · ${escapeHtml(last)}</span></button><button type="button" class="savedRoomForget" data-forget-room="${escapeHtml(r.code)}" aria-label="Remove room ${escapeHtml(r.code)} from this device">Forget</button></div>`;
+  const created=sessionCreationLabel(r.createdAt);
+  return `<div class="savedRoom"><button type="button" class="savedRoomInfo" data-open-room="${escapeHtml(r.code)}" aria-label="Open room ${escapeHtml(r.code)}"><span class="savedRoomTop"><strong class="savedRoomCode">${escapeHtml(r.code)}</strong>${r.code===session.code?'<span class="savedRoomBadge">CURRENT</span>':''}${r.settledAt?'<span class="savedRoomBadge settledRoomBadge">SETTLED</span>':r.endedAt?'<span class="savedRoomBadge endedRoomBadge">ENDED</span>':'<span class="savedRoomBadge openRoomBadge">LIVE</span>'}</span><span class="savedRoomPeople">${escapeHtml(names)}</span><span class="savedRoomMeta">${r.games} completed game${r.games===1?'':'s'} · ${escapeHtml(created)}</span></button><button type="button" class="savedRoomForget" data-forget-room="${escapeHtml(r.code)}" aria-label="Remove room ${escapeHtml(r.code)} from this device">Forget</button></div>`;
  }).join(''):`<div class="empty">${q?'No matching sessions.':'No saved sessions yet. Create one or join with a room code.'}</div>`;
 }
 function showSessions(){
@@ -1016,8 +1045,9 @@ async function refreshSavedRoomDetails(){
  try{
   const fb=await ensureFirebase();
   await Promise.all(rooms.map(async room=>{
-   try{const snap=await fb.dbAPI.get(fb.dbAPI.ref(fb.db,'rooms/'+room.code+'/data'));
-    if(snap.exists())rememberRoom(room.code,snap.val(),false);
+   try{const record=await fetchRoomRecord(fb,room.code);
+    // A room forgotten while a fetch is in flight must stay forgotten.
+    if(record&&savedRooms().some(r=>r.code===room.code))rememberRoom(room.code,record.data,false,record.createdAt);
    }catch(e){console.debug('Room metadata unavailable',room.code,e)}
   }));
   if(!$('sessionsScreen').hidden)renderSavedRooms();
