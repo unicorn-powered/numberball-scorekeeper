@@ -159,9 +159,152 @@ function renderRooms(){
  $('roomsCount').textContent=filtered.length+' of '+rooms.length+' rooms';
  $('adminRooms').innerHTML=filtered.length?filtered.map(r=>`<div class="adminRecord"><button type="button" class="card ${r.code===activeRoom?'active':''}" data-room="${escapeHtml(r.code)}"><span class="cardTop"><strong class="code">${escapeHtml(r.code)}</strong><span class="date">${escapeHtml(dt(r.createdAt))}</span></span><span class="names">${escapeHtml(r.players.map(adminPlayerName).join(' · ')||'No player names')}</span><span class="cardMeta">${r.gameCount} game${r.gameCount===1?'':'s'} · ${r.bonusCount} bonus · ${r.foulCount} fouls · ${r.events.length} actions</span><span class="roomStatus ${r.raw?.data?.settledAt?'settled':r.raw?.data?.endedAt?'ended':''}">${r.raw?.data?.settledAt?'SETTLED':r.raw?.data?.endedAt?'ENDED':'LIVE'}</span><span class="view">View full session →</span></button><button type="button" class="recordDelete" data-delete-room="${escapeHtml(r.code)}" aria-label="Delete session ${escapeHtml(r.code)}">Archive &amp; delete</button></div>`).join(''):'<div class="empty">No sessions match this filter.</div>';
 }
+// SESSION CHART — identical read-only implementation in the scoreboard and admin.
+// Values are derived from the current rates and the event ledger, not stored balances.
+function sessionChartData(players,events,rates){
+ const ids=players.map(p=>p.id),zero=()=>Object.fromEntries(ids.map(id=>[id,0]));
+ const rounds=new Map();let inferred=1;
+ for(const e of events){
+  if(!e||!['game','bonus','foul','manual'].includes(e.kind))continue;
+  const raw=Number(e.gameNo),no=Number.isSafeInteger(raw)&&raw>=1?raw:inferred;
+  if(!rounds.has(no))rounds.set(no,{number:no,winner:null,net:zero(),foul:zero(),wins:zero()});
+  const r=rounds.get(no),v=valuedEvent(e,rates,players);
+  for(const id of ids)r.net[id]+=Number(v.deltas?.[id])||0;
+  if(e.kind==='foul'&&ids.includes(e.actor))r.foul[e.actor]+=Number(v.poolDelta)||0;
+  if(e.kind==='game'){if(ids.includes(e.actor)){r.winner=e.actor;r.wins[e.actor]++;}inferred=Math.max(inferred,no+1);}
+ }
+ const running=zero(),fees=zero(),wins=zero();
+ return [...rounds.values()].sort((a,b)=>a.number-b.number).map(r=>{
+  for(const id of ids){running[id]+=r.net[id];fees[id]+=r.foul[id];wins[id]+=r.wins[id];}
+  return {...r,running:{...running},fees:{...fees},runningWins:{...wins}};
+ });
+}
+function sessionChartValue(r,id,mode,afterFouls){
+ if(!r)return 0;
+ if(mode==='wins')return r.runningWins[id]||0;
+ if(mode==='game')return (r.net[id]||0)-(afterFouls?(r.foul[id]||0):0);
+ return (r.running[id]||0)-(afterFouls?(r.fees[id]||0):0);
+}
+function sessionChartScale(values,mode){
+ // Nice, integer ticks; always show the zero line. Use a nonzero span for all-zero sessions.
+ const min=Math.min(0,...values),max=Math.max(0,...values),range=Math.max(1,max-min);
+ const ideal=range/4,base=10**Math.floor(Math.log10(ideal)),step=Math.max(1,[1,2,5,10].map(n=>n*base).find(n=>n>=ideal)||10*base);
+ let lo=Math.floor(min/step)*step,hi=Math.ceil(max/step)*step;
+ if(lo===hi){hi=step;if(mode!=='wins')lo=-step;}
+ const ticks=[];for(let n=lo;n<=hi;n+=step)ticks.push(n);
+ return {lo,hi,ticks};
+}
+const sessionChartShapes=['●','■','◆','▲'];
+const sessionChartDash=['','6 3','2 3','9 3 2 3'];
+const sessionChartViews=new WeakMap();
+function sessionChartMoney(value,axis=false){
+ const n=Math.round(value*100)/100,abs=Math.abs(n);
+ const label=axis&&abs>=1000000?(abs/1000000).toLocaleString('en-SG',{maximumFractionDigits:1})+'m':axis&&abs>=1000?(abs/1000).toLocaleString('en-SG',{maximumFractionDigits:1})+'k':abs.toLocaleString('en-SG',{maximumFractionDigits:2});
+ return (n<0?'−':n>0&&!axis?'+':'')+'$'+label;
+}
+function sessionChartMarker(x,y,i,size,selected){
+ const cls='scPoint scSeries'+i+(selected?' scSelectedPoint':''),s=size;
+ if(i===1)return '<rect class="'+cls+'" x="'+(x-s)+'" y="'+(y-s)+'" width="'+(2*s)+'" height="'+(2*s)+'" rx="1"/>';
+ if(i===2)return '<path class="'+cls+'" d="M '+x+' '+(y-s*1.3)+' L '+(x+s*1.3)+' '+y+' L '+x+' '+(y+s*1.3)+' L '+(x-s*1.3)+' '+y+' Z"/>';
+ if(i===3)return '<path class="'+cls+'" d="M '+x+' '+(y-s*1.4)+' L '+(x+s*1.25)+' '+(y+s)+' L '+(x-s*1.25)+' '+(y+s)+' Z"/>';
+ return '<circle class="'+cls+'" cx="'+x+'" cy="'+y+'" r="'+s+'"/>';
+}
+function sessionChartMarkup(data,players,mode,afterFouls,selected,width,ended){
+ const w=Math.max(252,Math.min(1000,Math.round(width)||500)),h=w<440?241:275;
+ const left=52,right=w-17,top=15,bottom=h-39;
+ const points=mode==='game'?data:[null,...data],n=points.length;
+ const values=points.flatMap(r=>players.map(p=>sessionChartValue(r,p.id,mode,afterFouls)));
+ const {lo,hi,ticks}=sessionChartScale(values,mode);
+ const x=i=>n===1?(left+right)/2:left+(right-left)*i/(n-1);
+ const y=v=>top+(hi-v)/(hi-lo)*(bottom-top);
+ const roundVal=(r,p)=>sessionChartValue(r,p.id,mode,afterFouls);
+ const selectedIndex=points.findIndex(r=>r?.number===selected);
+ const step=n>1?(right-left)/(n-1):right-left;
+ // Offset only coincident values in a round, not the numeric y coordinate.
+ const offset=(r,j)=>{
+  if(!r)return 0;
+  const same=players.map((p,i)=>({i,v:roundVal(r,p)})).filter(p=>p.v===roundVal(r,players[j])).map(p=>p.i);
+  return same.length>1?(same.indexOf(j)-(same.length-1)/2)*Math.min(6,step/(same.length+1)):0;
+ };
+ const px=(r,i,j)=>x(i)+offset(r,j),num=v=>Math.round(v*100)/100;
+ const axis=mode==='wins'?'Games won':'SGD';
+ const pendingIndex=points.findIndex(r=>r&&!r.winner);
+ const guide=pendingIndex>=0?'<rect class="scPending" x="'+num(Math.max(left,x(pendingIndex)-step/2))+'" y="'+top+'" width="'+num(Math.min(right,x(pendingIndex)+step/2)-Math.max(left,x(pendingIndex)-step/2))+'" height="'+(bottom-top)+'"/>':'';
+ const selectedGuide=selectedIndex>=0?'<line class="scCursor" x1="'+num(x(selectedIndex))+'" x2="'+num(x(selectedIndex))+'" y1="'+top+'" y2="'+bottom+'"/>':'';
+ const grid=ticks.map(t=>'<line class="scGrid'+(t===0?' scZero':'')+'" x1="'+left+'" x2="'+right+'" y1="'+num(y(t))+'" y2="'+num(y(t))+'"/><text class="scTick" x="'+(left-7)+'" y="'+num(y(t)+4)+'" text-anchor="end">'+(mode==='wins'?t:sessionChartMoney(t,true))+'</text>').join('');
+ const stride=Math.max(1,Math.ceil((n-1)/Math.max(1,Math.floor((right-left)/27))));
+ const axisLabels=points.map((r,i)=>{if(i!==n-1&&i%stride!==0)return '';if(i!==n-1&&n-1-i<stride)return '';
+  return '<text class="scTick" x="'+num(x(i))+'" y="'+(bottom+17)+'" text-anchor="middle">'+(r?r.number+(!r.winner?'*':''):'0')+'</text>';
+ }).join('');
+ const lines=mode==='game'?'':players.map((p,j)=>points.slice(1).map((r,k)=>{
+  const a=points[k];return '<line class="scLine scSeries'+j+(r&&!r.winner?' scUnfinished':'')+'" x1="'+num(px(a,k,j))+'" y1="'+num(y(roundVal(a,p)))+'" x2="'+num(px(r,k+1,j))+'" y2="'+num(y(roundVal(r,p)))+'" stroke-dasharray="'+sessionChartDash[j]+'"/>';
+ }).join('')).join('');
+ const marks=points.map((r,i)=>r?players.map((p,j)=>sessionChartMarker(num(px(r,i,j)),num(y(roundVal(r,p))),j,r.number===selected?4.8:3.8,r.number===selected)).join(''):'').join('');
+ const hit=points.map((r,i)=>{if(!r)return '';const start=i===0?left-10:(x(i-1)+x(i))/2,end=i===n-1?right+10:(x(i)+x(i+1))/2;
+  return '<rect class="scHit" data-sc-round="'+r.number+'" x="'+num(start)+'" y="'+top+'" width="'+num(end-start)+'" height="'+(bottom-top)+'"/>';
+ }).join('');
+ return '<svg class="scSvg" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+axis+' by game for all players; select a game below for exact values"><text class="scAxis" x="'+left+'" y="10">'+axis+'</text>'+guide+grid+selectedGuide+lines+marks+axisLabels+'<text class="scAxis" x="'+num((left+right)/2)+'" y="'+(h-4)+'" text-anchor="middle">Game</text>'+hit+'</svg>';
+}
+function renderSessionChart(host,players,events,rates,roomKey,ended,playerName){
+ if(!host)return;
+ const previous=sessionChartViews.get(host);
+ const view=previous?.room===roomKey?previous:{room:roomKey,mode:'running',afterFouls:true,selected:null,follow:true};
+ view.players=players.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id),'en')).map(p=>({id:p.id,name:playerName(p)}));
+ view.data=sessionChartData(players,events,rates);view.ended=!!ended;
+ if(view.follow||!view.data.some(r=>r.number===view.selected)){view.selected=view.data.at(-1)?.number??null;view.follow=true;}
+ sessionChartViews.set(host,view);
+ // Keep the plot controls stable during live updates (focus, selection, keyboard).
+ if(!previous||host.querySelector?.('.scControls')==null){
+  host.innerHTML='<div class="scHead"><h3>Session performance</h3><span class="scCount"></span></div><div class="scControls"><div class="scModes" role="group" aria-label="Performance metric"><button type="button" data-sc-mode="running">Running net</button><button type="button" data-sc-mode="game">Per game</button><button type="button" data-sc-mode="wins">Wins</button></div><label class="scFee"><input type="checkbox" data-sc-fees checked> Include foul fees</label></div><div class="scPlot"></div><div class="scInspect"><div class="scInspectHead"><div><strong class="scRound"></strong><small class="scWinner"></small></div><label class="scPicker"><span>View game</span><select aria-label="View game" data-sc-select></select></label></div><div class="scLegend"></div></div><p class="scNote"></p>';
+  host.onclick=e=>{
+   const current=sessionChartViews.get(host);if(!current)return;
+   const target=e.target.closest?.('[data-sc-mode],[data-sc-round]');if(!target)return;
+   if(target.dataset.scMode){current.mode=target.dataset.scMode;paintSessionChart(host);}
+   else if(target.dataset.scRound){current.selected=Number(target.dataset.scRound);current.follow=current.selected===current.data.at(-1)?.number;paintSessionChart(host);}
+  };
+  host.onchange=e=>{
+   const current=sessionChartViews.get(host);if(!current)return;
+   if(e.target.hasAttribute?.('data-sc-fees'))current.afterFouls=e.target.checked;
+   else if(e.target.hasAttribute?.('data-sc-select')){current.selected=Number(e.target.value);current.follow=current.selected===current.data.at(-1)?.number;}
+   else return;
+   paintSessionChart(host);
+  };
+  if(typeof ResizeObserver!=='undefined'&&!host._scObserver){
+   host._scObserver=new ResizeObserver(()=>{const v=sessionChartViews.get(host),p=host.querySelector?.('.scPlot');if(v&&p&&p.clientWidth>0&&p.clientWidth!==v.plotWidth)paintSessionChart(host);});
+   host._scObserver.observe(host);
+  }
+ }
+ paintSessionChart(host);
+}
+function paintSessionChart(host){
+ const v=sessionChartViews.get(host);if(!v||!host.querySelector)return;
+ const find=q=>host.querySelector(q),plot=find('.scPlot'),count=find('.scCount'),inspect=find('.scInspect'),note=find('.scNote');
+ if(!plot||!count||!inspect||!note)return;
+ const completed=v.data.filter(r=>r.winner).length,pending=v.data.some(r=>!r.winner);
+ count.textContent=completed+' completed'+(pending?' · '+(v.ended?'unfinished round':'live round'):'');
+ for(const b of host.querySelectorAll('[data-sc-mode]'))b.setAttribute('aria-pressed',String(b.dataset.scMode===v.mode));
+ find('.scFee').hidden=v.mode==='wins';find('[data-sc-fees]').checked=v.afterFouls;
+ if(!v.data.length){plot.innerHTML='<div class="scEmpty">Record a game, bonus or foul to see player performance.</div>';inspect.hidden=true;note.textContent='';return;}
+ inspect.hidden=false;
+ v.plotWidth=plot.clientWidth||Math.max(252,(host.clientWidth||520)-26);
+ plot.innerHTML=sessionChartMarkup(v.data,v.players,v.mode,v.afterFouls,v.selected,v.plotWidth,v.ended);
+ const r=v.data.find(r=>r.number===v.selected)||v.data.at(-1);
+ find('.scRound').textContent='Game '+r.number+(!r.winner?' · '+(v.ended?'Unfinished':'Live'):'');
+ find('.scWinner').textContent=r.winner?(v.players.find(p=>p.id===r.winner)?.name||'Player')+' won':'No winner recorded yet';
+ const select=find('[data-sc-select]'),options=v.data.map(r=>'<option value="'+r.number+'">Game '+r.number+(r.winner?'':v.ended?' (unfinished)':' (live)')+'</option>').join('');
+ if(select.dataset.options!==options){select.innerHTML=options;select.dataset.options=options;}select.value=String(r.number);
+ const series=v.players.map((p,j)=>{
+  const val=sessionChartValue(r,p.id,v.mode,v.afterFouls);
+  return '<div class="scLegendItem"><span class="scLegendName"><span class="scLegendShape scSeries'+j+'" aria-hidden="true">'+sessionChartShapes[j]+'</span><span title="'+escapeHtml(p.name)+'">'+escapeHtml(p.name)+'</span></span><strong class="scValue scSeries'+j+'">'+(v.mode==='wins'?val:sessionChartMoney(val))+'</strong></div>';
+ }).join('');
+ find('.scLegend').innerHTML=series;
+ note.textContent=(v.mode==='wins'?'Cumulative games won.':(v.mode==='game'?'Net for each individual game.':'Running total from the start of the session.')+' Includes game, bonus and adjustments'+(v.afterFouls?', less recorded foul fees.':'. Foul fees excluded.')+' Table bill excluded.')+(pending?' * Unfinished round shown separately.':'')+' Tap a game on the chart to inspect all players.';
+}
+
 function renderRoomDetail(code){
  const r=rooms.find(x=>x.code===code);if(!r)return;
  activeRoom=code;renderRooms();const el=$('roomDetail');el.hidden=false;
+ el.querySelector?.('#adminSessionChart')?._scObserver?.disconnect();
  const pname=id=>adminPlayerName(r.players.find(p=>p.id===id));
  const total=r.players.reduce((s,p)=>s+(r.stats[p.id]?.net||0),0);
  const playerRows=r.players.map(p=>{const t=r.stats[p.id]||{};const n=Number(t.net)||0;return `<tr><td><b>${escapeHtml(adminPlayerName(p))}</b>${p.profileId?'<br><small style="color:#a2b8c8">Linked profile</small>':''}</td><td>${t.game||0}</td><td>${t.bonus||0}</td><td>${t.foul||0}${t.bonusBallFouls?'<br><small style="color:var(--muted)">'+t.bonusBallFouls+' bonus ball</small>':''}</td><td>${(t.baoGame||0)+(t.baoBonus||0)}</td><td class="${n<0?'negative':'positive'}">${escapeHtml(signed(n))}</td></tr>`;}).join('');
@@ -182,7 +325,8 @@ function renderRoomDetail(code){
  }).join('');
  const bill=r.bill&&Number.isSafeInteger(Number(r.bill.costCents))?`<div class="bill"><b>Table bill:</b> $${(Number(r.bill.costCents)/100).toFixed(2)} · Paid upfront by <b>${escapeHtml(pname(r.bill.payerId))}</b> · Foul pool ${escapeHtml(dollars(r.pool))}. Open the live scoreboard to view the current combined settlement.</div>`:'<div class="bill">Table bill not entered yet. Foul pool '+escapeHtml(dollars(r.pool))+'.</div>';
  const roomLink='./index.html?room='+encodeURIComponent(code);
- el.innerHTML=`<div class="detailHead"><div><p class="kicker">${r.raw?.data?.settledAt?'SETTLED':r.raw?.data?.endedAt?'ENDED · PENDING SETTLEMENT':'LIVE'} · Read-only session</p><h2>${escapeHtml(code)}</h2><p class="muted">Created ${escapeHtml(dt(r.createdAt))} · Last activity ${escapeHtml(dt(r.latest))}</p></div><div class="detailHeaderBtns"><a class="secondary" href="${roomLink}">Open scorekeeper ↗</a><button type="button" class="secondary danger deleteDanger" id="deleteRoomDetail">Delete session</button><button type="button" class="secondary" id="closeRoomDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Players</small><strong>${r.players.length}</strong></div><div class="detailCell"><small>Games won</small><strong style="color:var(--purple)">${r.gameCount}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--accent)">${r.bonusCount}</strong></div><div class="detailCell"><small>Foul pool</small><strong style="color:var(--pink)">${escapeHtml(dollars(r.pool))}</strong></div></div><div class="sectionTitle">Player breakdown · Game / Bonus / Fouls / Bao</div><div class="tableWrap"><table><thead><tr><th>Player</th><th>Game</th><th>Bonus</th><th>Foul</th><th>Bao given</th><th>Net*</th></tr></thead><tbody>${playerRows}</tbody></table></div><p class="muted" style="margin:9px 0 15px">* Net includes game wins, bonuses and manual adjustments, not table fees. Historical rates are recalculated using the current session rates. Net balance checksum: ${escapeHtml(signed(total))}.</p>${bill}<div class="sectionTitle">Activity · ${r.events.length} recorded actions</div><div class="events">${logs||'<div class="empty">No recorded activity yet.</div>'}</div>`;
+ el.innerHTML=`<div class="detailHead"><div><p class="kicker">${r.raw?.data?.settledAt?'SETTLED':r.raw?.data?.endedAt?'ENDED · PENDING SETTLEMENT':'LIVE'} · Read-only session</p><h2>${escapeHtml(code)}</h2><p class="muted">Created ${escapeHtml(dt(r.createdAt))} · Last activity ${escapeHtml(dt(r.latest))}</p></div><div class="detailHeaderBtns"><a class="secondary" href="${roomLink}">Open scorekeeper ↗</a><button type="button" class="secondary danger deleteDanger" id="deleteRoomDetail">Delete session</button><button type="button" class="secondary" id="closeRoomDetail">Close</button></div></div><div class="detailGrid"><div class="detailCell"><small>Players</small><strong>${r.players.length}</strong></div><div class="detailCell"><small>Games won</small><strong style="color:var(--purple)">${r.gameCount}</strong></div><div class="detailCell"><small>Bonuses</small><strong style="color:var(--accent)">${r.bonusCount}</strong></div><div class="detailCell"><small>Foul pool</small><strong style="color:var(--pink)">${escapeHtml(dollars(r.pool))}</strong></div></div><div class="sectionTitle">Player breakdown · Game / Bonus / Fouls / Bao</div><div class="tableWrap"><table><thead><tr><th>Player</th><th>Game</th><th>Bonus</th><th>Foul</th><th>Bao given</th><th>Net*</th></tr></thead><tbody>${playerRows}</tbody></table></div><p class="muted" style="margin:9px 0 15px">* Net includes game wins, bonuses and manual adjustments, not table fees. Historical rates are recalculated using the current session rates. Net balance checksum: ${escapeHtml(signed(total))}.</p>${bill}<section class="sessionChart" id="adminSessionChart" aria-label="Session performance chart"></section><div class="sectionTitle">Activity · ${r.events.length} recorded actions</div><div class="events">${logs||'<div class="empty">No recorded activity yet.</div>'}</div>`;
+ const chart=el.querySelector?.('#adminSessionChart');if(chart)renderSessionChart(chart,r.players,r.events,r.rates,r.code,r.raw?.data?.endedAt,adminPlayerName);
  $('closeRoomDetail').onclick=()=>{el.hidden=true;activeRoom=null;renderRooms();};
  $('deleteRoomDetail').onclick=()=>openDeleteConfirm('room',code);
 }
